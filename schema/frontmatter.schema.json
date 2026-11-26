@@ -1,0 +1,191 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://phramecms.dev/schemas/docs-frontmatter.schema.json",
+    "title": "PhrameCMS Documentation Frontmatter Schema",
+    "description": "Canonical YAML frontmatter contract for PhrameCMS/docs bundles (guides/, cookbook/, reference/), mirrored 1:1 by the doc entity model in PhrameCMS/website.",
+    "x-bundle-directories": {
+        "guides": "guide",
+        "cookbook": "recipe",
+        "reference": "reference"
+    },
+    "oneOf": [
+        { "$ref": "#/$defs/guide" },
+        { "$ref": "#/$defs/recipe" },
+        { "$ref": "#/$defs/reference" }
+    ],
+    "$defs": {
+        "slug": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "description": "URL-safe lowercase kebab-case slug unique within its bundle."
+        },
+        "relatedRef": {
+            "type": "string",
+            "pattern": "^(guide|recipe|reference)/[a-z0-9]+(?:-[a-z0-9]+)*$",
+            "description": "Cross-document reference in <bundle>/<slug> format."
+        },
+        "guide": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "title",
+                "slug",
+                "section",
+                "weight",
+                "summary",
+                "audience",
+                "since_version"
+            ],
+            "properties": {
+                "title": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "slug": {
+                    "$ref": "#/$defs/slug"
+                },
+                "section": {
+                    "type": "string",
+                    "enum": [
+                        "getting-started",
+                        "architecture",
+                        "custom-modules",
+                        "operations",
+                        "sdk",
+                        "security"
+                    ]
+                },
+                "weight": {
+                    "type": "integer"
+                },
+                "summary": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "audience": {
+                    "type": "string",
+                    "enum": [
+                        "human",
+                        "ai",
+                        "both"
+                    ]
+                },
+                "since_version": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "related": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/relatedRef"
+                    },
+                    "uniqueItems": true
+                }
+            }
+        },
+        "recipe": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "title",
+                "slug",
+                "category",
+                "difficulty",
+                "weight",
+                "summary",
+                "prerequisites",
+                "packages_used"
+            ],
+            "properties": {
+                "title": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "slug": {
+                    "$ref": "#/$defs/slug"
+                },
+                "category": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "difficulty": {
+                    "type": "string",
+                    "enum": [
+                        "beginner",
+                        "intermediate",
+                        "advanced"
+                    ]
+                },
+                "weight": {
+                    "type": "integer"
+                },
+                "summary": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "prerequisites": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "packages_used": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "minLength": 1
+                    },
+                    "uniqueItems": true
+                },
+                "related": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/relatedRef"
+                    },
+                    "uniqueItems": true
+                }
+            }
+        },
+        "reference": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+                "title",
+                "slug",
+                "package",
+                "category",
+                "weight",
+                "summary"
+            ],
+            "properties": {
+                "title": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "slug": {
+                    "$ref": "#/$defs/slug"
+                },
+                "package": {
+                    "type": "string",
+                    "minLength": 1
+                },
+                "category": {
+                    "type": "string",
+                    "enum": [
+                        "service-tags",
+                        "contracts",
+                        "operations",
+                        "cli",
+                        "config",
+                        "sdk"
+                    ]
+                },
+                "weight": {
+                    "type": "integer"
+                },
+                "summary": {
+                    "type": "string",
+                    "minLength": 1
+                }
+            }
+        }
+    }
+}
