@@ -28,16 +28,16 @@ For exhaustive method signatures, DTO property tables, exception mappings, and b
 composer require phramecms/php-sdk symfony/http-client nyholm/psr7
 ```
 
-### Early `0.x` Forgejo VCS Setup
+### Early `0.x` GitHub VCS Setup
 
-During `0.x` (before Packagist publication), point Composer directly at the public Forgejo VCS repository in your application's `composer.json`:
+During `0.x` (before Packagist publication), point Composer directly at the public GitHub VCS repository in your application's `composer.json`:
 
 ```json
 {
   "repositories": [
     {
       "type": "vcs",
-      "url": "https://git.itsup.dk/PhrameCMS/php-sdk.git"
+      "url": "https://github.com/PhrameCMS/php-sdk.git"
     }
   ],
   "require": {

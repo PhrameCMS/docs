@@ -53,7 +53,7 @@ jobs:
     name: Validate Frontmatter Schema & Docs
     runs-on: ubuntu-latest
     container:
-      image: git.itsup.dk/phramecms/ci-php:8.5
+      image: ghcr.io/phramecms/ci-php:8.5
     timeout-minutes: 10
     steps:
       - name: Checkout
