@@ -72,3 +72,5 @@ summary: "Complete reference of all official PhrameCMS DI container service tags
    php tests/validate_test.php
    ```
 3. Open a Pull Request targeting `main`. CI automatically checks secret hygiene (Gitleaks), frontmatter schema validity, slug uniqueness, `related` target existence, and relative Markdown links.
+
+<!-- migration smoke test -->
