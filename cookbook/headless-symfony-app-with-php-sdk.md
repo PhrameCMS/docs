@@ -36,7 +36,7 @@ Store the returned `plaintext_token` securely in your Symfony app's environment 
 
 ## Step 2: Install & Configure `PhrameCmsBundle`
 
-Install `phramecms/php-sdk` in your Symfony 8 application (see the [PHP SDK Guide](../guides/php-sdk.md#1-installation) for the early `0.x` GitHub VCS repository entry):
+Install `phramecms/php-sdk` in your Symfony 8 application (see the [PHP SDK Guide](../guides/php-sdk.md#1-installation) for full installation details):
 
 ```bash
 composer require phramecms/php-sdk symfony/http-client symfony/cache symfony/twig-bundle

@@ -388,7 +388,7 @@ return [
   "type": "library",
   "require": {
     "php": "^8.5",
-    "phramecms/core": "^0.1 || dev-main"
+    "phramecms/core": "^0.1"
   },
   "autoload": {
     "psr-4": { "Acme\\Catalog\\": "src/" }
