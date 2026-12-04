@@ -28,11 +28,9 @@ Choose either the optional Docker development workflow or a native PHP environme
 Scaffold a new project from `phramecms/skeleton`:
 
 ```bash
-composer create-project phramecms/skeleton my-phrame-site --stability=dev
+composer create-project phramecms/skeleton my-phrame-site
 cd my-phrame-site
 ```
-
-> **Early `0.x` GitHub VCS note:** During `0.x`, `phramecms/skeleton` and `phramecms/cms` resolve sibling `phramecms/*` packages directly from public HTTPS GitHub VCS repositories (`https://github.com/PhrameCMS/*.git`) using `"minimum-stability": "dev"` and `"prefer-stable": true`. If `phramecms/skeleton` is not yet published to Packagist in your environment, clone `https://github.com/PhrameCMS/skeleton.git` and run `composer install` instead.
 
 The starter project gives you thin, production-safe entrypoints backed by `phramecms/cms` (`phramecms/core` + all 10 official modules):
 

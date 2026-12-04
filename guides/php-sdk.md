@@ -28,31 +28,6 @@ For exhaustive method signatures, DTO property tables, exception mappings, and b
 composer require phramecms/php-sdk symfony/http-client nyholm/psr7
 ```
 
-### Early `0.x` GitHub VCS Setup
-
-During `0.x` (before Packagist publication), point Composer directly at the public GitHub VCS repository in your application's `composer.json`:
-
-```json
-{
-  "repositories": [
-    {
-      "type": "vcs",
-      "url": "https://github.com/PhrameCMS/php-sdk.git"
-    }
-  ],
-  "require": {
-    "php": "^8.5",
-    "phramecms/php-sdk": "^0.1 || dev-main",
-    "symfony/http-client": "^8.0",
-    "nyholm/psr7": "^1.8"
-  },
-  "minimum-stability": "dev",
-  "prefer-stable": true
-}
-```
-
-Then run `composer update phramecms/php-sdk`.
-
 ---
 
 ## 2. Symfony Integration (`PhrameCmsBundle`)
