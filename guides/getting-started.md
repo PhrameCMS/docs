@@ -118,6 +118,33 @@ Open `http://127.0.0.1:8080/admin` and sign in with your administrator credentia
 
 ## 4. Make Your First JSON:API Calls
 
+### Define a Content Model (`schema.apply`)
+
+Before querying `/api/v1/content/content/article`, create the `content` entity type, `article` bundle, and `title` field. You can define them visually in `/admin/schema` or in one additive, idempotent CLI call via `schema.apply` (`PhrameCms\Entity\Operation\SchemaApplyOperation`):
+
+```bash
+./bin/phrame op:run schema.apply --scopes=schema.modify --input='{
+  "entity_types": [
+    {"id": "content", "label": "Content"}
+  ],
+  "bundles": [
+    {"entity_type": "content", "id": "article", "label": "Article", "label_template": "{title}"}
+  ],
+  "fields": [
+    {
+      "entity_type": "content",
+      "name": "title",
+      "type": "string",
+      "instances": [
+        {"bundle": "article", "label": "Title", "required": true}
+      ]
+    }
+  ]
+}'
+```
+
+> **Note:** `op:run` defaults to empty scopes (deny-by-default), so `--scopes=schema.modify` is required. Add `--dry-run` to preview the diff before applying; re-running the command is idempotent and reports `"changed": false` once the schema is already in place.
+
 ### Public OpenAPI 3.1 Specification
 
 `GET /api/v1/openapi.json` is public by default (`ApiRouteProvider` marks it with `meta: ['public' => true]`) and dynamically reflects every registered entity type, bundle, and field:
@@ -130,7 +157,7 @@ curl -fsS http://127.0.0.1:8080/api/v1/openapi.json | head -c 400
 
 All `/api/v1/content/*`, `/api/v1/config/*`, and `/api/v1/schema/*` routes require a Bearer AI Agent Token via `BearerAuthMiddleware` (deny-by-default).
 
-Once you have defined an entity type and bundle (for example `content` / `article` via `/admin/schema` or the `entity_type.create` and `bundle.create` operations), query it over JSON:API (`application/vnd.api+json`):
+Query the `content` / `article` collection over JSON:API (`application/vnd.api+json`):
 
 ```bash
 curl -fsS http://127.0.0.1:8080/api/v1/content/content/article \
