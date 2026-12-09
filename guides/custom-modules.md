@@ -362,9 +362,9 @@ As of `v0.2.0`, common HTTP, user, and entity presentation utilities live in `ph
   - `extractValidationMessages(ValidationException $exception): array` — flattens validation errors into `list<string>` (`"path: message"` or `"message"`).
   - `routeParam(ServerRequestInterface $request, string $name): string` — reads a matched parameter from `HttpKernel::ROUTE_PARAMS_ATTRIBUTE`.
 - **`PhrameCms\Routing\Http\SafeUrlValidator`** — Open-redirect and unsafe-scheme defense:
-  - `isSafeRelativePath(string $url): bool` — accepts same-origin `/` paths only (rejects `//`, `/\`, and ASCII control characters).
+  - `isSafeRelativePath(string $url): bool` — accepts same-origin `/` paths only (rejects `//`, `/\`, and ASCII control characters); use this when validating user-supplied redirect targets such as `return_to`.
   - `isSafeUrl(string $url): bool` — accepts safe relative `/` paths or `http://` / `https://` URLs with a non-empty host and no whitespace/control characters (rejects `javascript:`, `data:`, `vbscript:`).
-  - `sanitizeUrl(?string $url): ?string` — rejects any ASCII control characters before trimming surrounding spaces, returning the sanitized URL or `null`.
+  - `sanitizeUrl(?string $url): ?string` — rejects any ASCII control characters before trimming surrounding spaces, returning the sanitized URL or `null`; appropriate for sanitizing rendered link `href`s (such as `EntityUrlResolver` output) rather than same-origin redirects.
 - **`PhrameCms\User\Http\HttpRequestContext`** — Immutable request-scoped auth context:
   - `HttpRequestContext::fromRequest(ServerRequestInterface $request, string $defaultCorrelationId = 'http-request'): self` — extracts `BearerAuthMiddleware::ACTOR_ATTRIBUTE` (throws `UserException` if missing), optional `SessionAuthMiddleware::SESSION_ATTRIBUTE`, and `HttpRequestContext::CORRELATION_ID_ATTRIBUTE` (`'phrame.correlation_id'`).
   - `toExecutionContext(bool $dryRun = false, ?string $idempotencyKey = null): ExecutionContext` — constructs an `OperationBus` `ExecutionContext` directly from the request.
@@ -381,7 +381,8 @@ use Psr\Http\Message\ServerRequestInterface;
 $ctx = HttpRequestContext::fromRequest($request, 'acme-catalog-save');
 $form = RequestHelper::extractFormData($request);
 $slug = RequestHelper::routeParam($request, 'slug');
-$returnTo = SafeUrlValidator::sanitizeUrl(RequestHelper::stringParam($form, 'return_to')) ?? '/catalog';
+$returnToCandidate = RequestHelper::stringParam($form, 'return_to');
+$returnTo = SafeUrlValidator::isSafeRelativePath($returnToCandidate) ? $returnToCandidate : '/catalog';
 
 $result = $operationBus->execute(new OperationRequest(
     operation: 'acme.item.update',
