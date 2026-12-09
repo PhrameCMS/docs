@@ -4,12 +4,12 @@ slug: service-tags
 package: phramecms/cms
 category: service-tags
 weight: 10
-summary: "Complete reference of all 13 official PhrameCMS DI container service tags, constants, interfaces, priority behavior, and registration snippets."
+summary: "Complete reference of all 14 official PhrameCMS DI container service tags, constants, interfaces, priority behavior, and registration snippets."
 ---
 
 # Service Tags Reference
 
-PhrameCMS modules extend the core runtime and official packages through **13 official DI container service tags**. Each tag is discovered automatically by its owning module when the container builds or boots.
+PhrameCMS modules extend the core runtime and official packages through **14 official DI container service tags**. Each tag is discovered automatically by its owning module when the container builds or boots.
 
 ## Priority & Resolution Semantics
 
@@ -22,7 +22,7 @@ All tags are managed by `PhrameCms\Core\Container\ContainerBuilder`:
 
 ---
 
-## Summary Table (All 13 Official Service Tags)
+## Summary Table (All 14 Official Service Tags)
 
 | # | Tag String | Constant FQCN | Interface FQCN | Owning Package | Priority Behavior |
 | :-: | :--- | :--- | :--- | :--- | :--- |
@@ -30,15 +30,16 @@ All tags are managed by `PhrameCms\Core\Container\ContainerBuilder`:
 | 2 | `phrame.event_subscriber` | `PhrameCms\Core\Contract\EventSubscriberInterface::SERVICE_TAG` | `PhrameCms\Core\Contract\EventSubscriberInterface` | `phramecms/core` | Per-listener priority is controlled by `EventSubscription::$priority` (descending, FIFO ties); tag priority only orders subscriber registration. |
 | 3 | `phrame.schema_installer` | `PhrameCms\Database\Contract\SchemaInstallerInterface::SERVICE_TAG` | `PhrameCms\Database\Contract\SchemaInstallerInterface` | `phramecms/database` | Higher priority installs first (`UserSchemaInstaller` uses priority `100`). |
 | 4 | `phrame.field_type` | `PhrameCms\Entity\Contract\FieldTypeInterface::SERVICE_TAG` | `PhrameCms\Entity\Contract\FieldTypeInterface` | `phramecms/entity` | Registered in descending tag priority order into `FieldTypeRegistry`. |
-| 5 | `phrame.route_provider` | `PhrameCms\Routing\Contract\RouteProviderInterface::SERVICE_TAG` | `PhrameCms\Routing\Contract\RouteProviderInterface` | `phramecms/routing` | Higher priority providers add routes to `RouteCollection` first. |
-| 6 | `phrame.http_middleware` | `PhrameCms\Routing\HttpKernel::MIDDLEWARE_TAG` | `Psr\Http\Server\MiddlewareInterface` | `phramecms/routing` | Higher priority executes outermost/earliest in the PSR-15 pipeline (`AdminSecurityHeadersMiddleware` = `200`, `BearerAuthMiddleware` = `100`). |
-| 7 | `phrame.config_schema` | `PhrameCms\Config\Contract\ConfigSchemaProviderInterface::SERVICE_TAG` | `PhrameCms\Config\Contract\ConfigSchemaProviderInterface` | `phramecms/config` | Registered in descending tag priority order; matched by `prefix()`. |
-| 8 | `phrame.cli_command` | `PhrameCms\Cli\CliApplication::COMMAND_TAG` | `PhrameCms\Cli\Contract\CommandInterface` | `phramecms/cli` | Registered into `CliApplication` in descending tag priority order. |
-| 9 | `phrame.mcp_resource_provider` | `PhrameCms\Mcp\Contract\McpResourceProviderInterface::SERVICE_TAG` | `PhrameCms\Mcp\Contract\McpResourceProviderInterface` | `phramecms/mcp` | Higher priority providers list resources first and win first-match in `resources/read` (`supports($uri)`). |
-| 10 | `phrame.admin_menu` | `PhrameCms\Admin\Contract\AdminMenuProviderInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminMenuProviderInterface` | `phramecms/admin` | Items are collected across all providers and sorted by `AdminMenuItem::$weight` within each group. |
-| 11 | `phrame.admin_theme` | `PhrameCms\Admin\Contract\AdminThemeInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminThemeInterface` | `phramecms/admin` | Registered by unique `AdminThemeInterface::id()` into `AdminThemeRegistry`. |
-| 12 | `phrame.admin_template_namespace` | `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface` | `phramecms/admin` | Higher priority providers register Twig namespaces first in `TwigTemplateRenderer`. |
-| 13 | `phrame.admin_field_widget` | `PhrameCms\Admin\Contract\FieldFormWidgetInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\FieldFormWidgetInterface` | `phramecms/admin` | **First-match wins**: higher priority widgets take precedence when `supports($fieldType)` returns `true`. |
+| 5 | `phrame.entity_url_provider` | `PhrameCms\Entity\Contract\EntityUrlProviderInterface::SERVICE_TAG` | `PhrameCms\Entity\Contract\EntityUrlProviderInterface` | `phramecms/entity` | **First-match wins**: `EntityUrlResolver` iterates providers in descending tag priority order (FIFO ties) and returns the first non-null, non-empty trimmed URL. |
+| 6 | `phrame.route_provider` | `PhrameCms\Routing\Contract\RouteProviderInterface::SERVICE_TAG` | `PhrameCms\Routing\Contract\RouteProviderInterface` | `phramecms/routing` | Higher priority providers add routes to `RouteCollection` first. |
+| 7 | `phrame.http_middleware` | `PhrameCms\Routing\HttpKernel::MIDDLEWARE_TAG` | `Psr\Http\Server\MiddlewareInterface` | `phramecms/routing` | Higher priority executes outermost/earliest in the PSR-15 pipeline (`AdminSecurityHeadersMiddleware` = `200`, `BearerAuthMiddleware` = `100`). |
+| 8 | `phrame.config_schema` | `PhrameCms\Config\Contract\ConfigSchemaProviderInterface::SERVICE_TAG` | `PhrameCms\Config\Contract\ConfigSchemaProviderInterface` | `phramecms/config` | Registered in descending tag priority order; matched by `prefix()`. |
+| 9 | `phrame.cli_command` | `PhrameCms\Cli\CliApplication::COMMAND_TAG` | `PhrameCms\Cli\Contract\CommandInterface` | `phramecms/cli` | Registered into `CliApplication` in descending tag priority order. |
+| 10 | `phrame.mcp_resource_provider` | `PhrameCms\Mcp\Contract\McpResourceProviderInterface::SERVICE_TAG` | `PhrameCms\Mcp\Contract\McpResourceProviderInterface` | `phramecms/mcp` | Higher priority providers list resources first and win first-match in `resources/read` (`supports($uri)`). |
+| 11 | `phrame.admin_menu` | `PhrameCms\Admin\Contract\AdminMenuProviderInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminMenuProviderInterface` | `phramecms/admin` | Items are collected across all providers and sorted by `AdminMenuItem::$weight` within each group. |
+| 12 | `phrame.admin_theme` | `PhrameCms\Admin\Contract\AdminThemeInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminThemeInterface` | `phramecms/admin` | Registered by unique `AdminThemeInterface::id()` into `AdminThemeRegistry`. |
+| 13 | `phrame.admin_template_namespace` | `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface` | `phramecms/admin` | Higher priority providers register Twig namespaces first in `TwigTemplateRenderer`. |
+| 14 | `phrame.admin_field_widget` | `PhrameCms\Admin\Contract\FieldFormWidgetInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\FieldFormWidgetInterface` | `phramecms/admin` | **First-match wins**: higher priority widgets take precedence when `supports($fieldType)` returns `true`. |
 
 ---
 
@@ -233,18 +234,54 @@ final readonly class MoneyFieldType implements FieldTypeInterface
 $builder->autowire(MoneyFieldType::class, [FieldTypeInterface::SERVICE_TAG]);
 ```
 
-### 5. `phrame.route_provider`
+### 5. `phrame.entity_url_provider`
+
+- **Constant**: `PhrameCms\Entity\Contract\EntityUrlProviderInterface::SERVICE_TAG`
+- **Interface**: `PhrameCms\Entity\Contract\EntityUrlProviderInterface`
+- **Package**: `phramecms/entity`
+- **Purpose**: Resolves canonical public URLs for entities without depending on `phramecms/admin`. `EntityModule` collects all tagged providers in descending priority order into `PhrameCms\Entity\Url\EntityUrlResolver` (`resolve()` / `resolveForRecord()`), returning the first non-null, non-empty trimmed URL. Used by public frontends, sitemaps, and Admin UI "View on site" links (which sanitize resolved URLs via `PhrameCms\Routing\Http\SafeUrlValidator::sanitizeUrl()`).
+
+```php
+use PhrameCms\Entity\Contract\EntityUrlProviderInterface;
+use PhrameCms\Entity\Workflow\WorkflowState;
+
+final readonly class ArticleUrlProvider implements EntityUrlProviderInterface
+{
+    public function resolveUrl(
+        string $entityType,
+        string $bundle,
+        string $id,
+        array $fields,
+        string $state,
+    ): ?string {
+        if ($entityType !== 'content' || $bundle !== 'article' || $state !== WorkflowState::Published->value) {
+            return null;
+        }
+
+        $slug = is_string($fields['slug'] ?? null) ? trim($fields['slug']) : '';
+
+        return $slug !== '' ? '/articles/' . rawurlencode($slug) : null;
+    }
+}
+
+// ModuleInterface::register():
+$builder->autowire(ArticleUrlProvider::class, [EntityUrlProviderInterface::SERVICE_TAG]);
+```
+
+### 6. `phrame.route_provider`
 
 - **Constant**: `PhrameCms\Routing\Contract\RouteProviderInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Routing\Contract\RouteProviderInterface`
 - **Package**: `phramecms/routing`
-- **Purpose**: Adds HTTP routes to `HttpKernel`'s `RouteCollection`.
+- **Purpose**: Adds HTTP routes to `HttpKernel`'s `RouteCollection`. Use `PhrameCms\Admin\Routing\AdminRoute` for Admin session routes or `PhrameCms\Routing\SessionRoute` for custom non-admin session-authenticated routes.
 
 ```php
-use PhrameCms\Admin\AdminModule;
+use PhrameCms\Admin\Routing\AdminRoute;
 use PhrameCms\Routing\Contract\RouteProviderInterface;
 use PhrameCms\Routing\Route;
 use PhrameCms\Routing\RouteCollection;
+use PhrameCms\Routing\SessionRoute;
+use PhrameCms\User\Http\SessionAuthMiddleware;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -262,13 +299,17 @@ final readonly class AcmeRouteProvider implements RouteProviderInterface
             meta: ['public' => true],
         ));
 
-        $routes->add(new Route(
+        $routes->add(SessionRoute::get(
+            name: 'acme.account',
+            path: '/account',
+            handler: fn(ServerRequestInterface $r): ResponseInterface => $this->controller->account($r),
+            sessionAuthMiddlewareId: SessionAuthMiddleware::class,
+        ));
+
+        $routes->add(AdminRoute::get(
             name: 'acme.admin',
-            methods: ['GET'],
             path: '/admin/acme',
             handler: fn(ServerRequestInterface $r): ResponseInterface => $this->controller->adminPage($r),
-            middlewares: [AdminModule::SESSION_AUTH_MIDDLEWARE_SERVICE],
-            meta: ['auth' => 'session'],
         ));
     }
 }
@@ -277,12 +318,12 @@ final readonly class AcmeRouteProvider implements RouteProviderInterface
 $builder->autowire(AcmeRouteProvider::class, [RouteProviderInterface::SERVICE_TAG]);
 ```
 
-### 6. `phrame.http_middleware`
+### 7. `phrame.http_middleware`
 
 - **Constant**: `PhrameCms\Routing\HttpKernel::MIDDLEWARE_TAG`
 - **Interface**: `Psr\Http\Server\MiddlewareInterface`
 - **Package**: `phramecms/routing`
-- **Purpose**: Adds global PSR-15 middleware to `HttpKernel`. Use `$builder->tag(..., priority: ...)` to position middleware relative to built-in middleware (`AdminSecurityHeadersMiddleware` at `200`, `BearerAuthMiddleware` at `100`).
+- **Purpose**: Adds global PSR-15 middleware to `HttpKernel`. Use `$builder->tag(..., priority: ...)` to position middleware relative to built-in middleware (`AdminSecurityHeadersMiddleware` at `200`, `BearerAuthMiddleware` at `100`) or register opt-in `PhrameCms\Routing\Middleware\SecurityHeadersMiddleware` instances for public site prefixes.
 
 ```php
 use PhrameCms\Routing\HttpKernel;
@@ -307,7 +348,7 @@ $builder->autowire(CorrelationHeaderMiddleware::class);
 $builder->tag(CorrelationHeaderMiddleware::class, HttpKernel::MIDDLEWARE_TAG, priority: 150);
 ```
 
-### 7. `phrame.config_schema`
+### 8. `phrame.config_schema`
 
 - **Constant**: `PhrameCms\Config\Contract\ConfigSchemaProviderInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Config\Contract\ConfigSchemaProviderInterface`
@@ -336,7 +377,7 @@ final readonly class AcmeConfigSchemaProvider implements ConfigSchemaProviderInt
 $builder->autowire(AcmeConfigSchemaProvider::class, [ConfigSchemaProviderInterface::SERVICE_TAG]);
 ```
 
-### 8. `phrame.cli_command`
+### 9. `phrame.cli_command`
 
 - **Constant**: `PhrameCms\Cli\CliApplication::COMMAND_TAG`
 - **Interface**: `PhrameCms\Cli\Contract\CommandInterface`
@@ -369,7 +410,7 @@ final readonly class AcmeStatusCommand implements CommandInterface
 $builder->autowire(AcmeStatusCommand::class, [CliApplication::COMMAND_TAG]);
 ```
 
-### 9. `phrame.mcp_resource_provider`
+### 10. `phrame.mcp_resource_provider`
 
 - **Constant**: `PhrameCms\Mcp\Contract\McpResourceProviderInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Mcp\Contract\McpResourceProviderInterface`
@@ -420,7 +461,7 @@ final readonly class AcmeResourceProvider implements McpResourceProviderInterfac
 $builder->autowire(AcmeResourceProvider::class, [McpResourceProviderInterface::SERVICE_TAG]);
 ```
 
-### 10. `phrame.admin_menu`
+### 11. `phrame.admin_menu`
 
 - **Constant**: `PhrameCms\Admin\Contract\AdminMenuProviderInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Admin\Contract\AdminMenuProviderInterface`
@@ -453,7 +494,7 @@ final readonly class AcmeMenuProvider implements AdminMenuProviderInterface
 $builder->autowire(AcmeMenuProvider::class, [AdminMenuProviderInterface::SERVICE_TAG]);
 ```
 
-### 11. `phrame.admin_theme`
+### 12. `phrame.admin_theme`
 
 - **Constant**: `PhrameCms\Admin\Contract\AdminThemeInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Admin\Contract\AdminThemeInterface`
@@ -483,7 +524,7 @@ final readonly class AcmeDarkTheme implements AdminThemeInterface
 $builder->autowire(AcmeDarkTheme::class, [AdminThemeInterface::SERVICE_TAG]);
 ```
 
-### 12. `phrame.admin_template_namespace`
+### 13. `phrame.admin_template_namespace`
 
 - **Constant**: `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface`
@@ -506,7 +547,7 @@ final readonly class AcmeTemplateNamespaceProvider implements AdminTemplateNames
 $builder->autowire(AcmeTemplateNamespaceProvider::class, [AdminTemplateNamespaceProviderInterface::SERVICE_TAG]);
 ```
 
-### 13. `phrame.admin_field_widget`
+### 14. `phrame.admin_field_widget`
 
 - **Constant**: `PhrameCms\Admin\Contract\FieldFormWidgetInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Admin\Contract\FieldFormWidgetInterface`

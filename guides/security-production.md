@@ -100,23 +100,48 @@ PhrameCMS enforces two distinct HTTP authentication boundaries:
 `UserModule` registers `PhrameCms\User\Http\BearerAuthMiddleware` globally on `HttpKernel` (priority `100`):
 
 - Strips any pre-existing `phrame.actor` request attribute before processing.
-- Delegates routes tagged `meta: ['auth' => 'session']` (all authenticated `/admin/*` routes) to `SessionAuthMiddleware`.
+- Delegates routes tagged `meta: ['auth' => 'session']` (all authenticated `/admin/*` routes and any custom session routes built with `SessionRoute`) to `SessionAuthMiddleware`.
 - Allows unauthenticated requests **only** when a route is explicitly tagged `meta: ['public' => true]` (such as `GET /api/v1/openapi.json`, `/admin/login`, and `/admin/assets/{file}`) **and** no `Authorization` header was supplied.
 - Rejects all other unauthenticated, malformed, duplicate-header, expired, or revoked Bearer requests with `401 Unauthorized` (`application/problem+json` + `WWW-Authenticate: Bearer`).
 - Authenticated agent actors execute strictly with their token's `scopes` allowlist through `RbacPolicyEnforcer`.
 
-### Admin UI Sessions, CSRF & Security Headers
+### Session Authentication & CSRF Model (`SessionAuthMiddleware` & `SessionRoute`)
 
-All authenticated `/admin/*` routes are guarded by `PhrameCms\User\Http\SessionAuthMiddleware` and `PhrameCms\Admin\Http\AdminSecurityHeadersMiddleware`:
+Session authentication and CSRF protection live in `phramecms/user` (`PhrameCms\User\Http\SessionAuthMiddleware`) and apply to both `/admin/*` routes and any custom session-authenticated routes you expose:
 
+- **Safe route construction (`SessionRoute` & `AdminRoute`)**: Always construct session-authenticated routes with `PhrameCms\Routing\SessionRoute::get()` / `post()` / `session()` (passing `SessionAuthMiddleware::class` or a custom `SessionAuthMiddleware` service ID) or, for `/admin/*` routes, `PhrameCms\Admin\Routing\AdminRoute::get()` / `post()` / `session()`. Both factories prepend the session auth middleware first in the stack, strip conflicting `public`/`optional_auth` metadata, and lock `meta['auth'] = 'session'` — preventing accidental unauthenticated routes where `meta['auth'] = 'session'` is set without attaching `SessionAuthMiddleware`.
 - **Session cookies (`SessionCookie`)**: Issued as `phrame_session` with `HttpOnly; SameSite=Lax; Path=/` plus `Secure` whenever `PHRAME_ADMIN_SECURE_COOKIE=1` (or the request scheme is `https`).
-- **CSRF protection**: Every mutating request (`POST`, `PUT`, `PATCH`, `DELETE`) on a session-authenticated route must supply a valid per-session CSRF token in the `_csrf` form field or the `X-CSRF-Token` request header; missing or invalid tokens return `403 Forbidden` (`application/problem+json` + `Cache-Control: no-store`).
-- **Security headers (`AdminSecurityHeadersMiddleware`)**: Every `/admin` response automatically includes:
+- **Authenticated CSRF protection**: `SessionAuthMiddleware` enforces per-session CSRF token validation on every mutating request (`POST`, `PUT`, `PATCH`, `DELETE`) for all session-authenticated routes. Clients must send the active session's token in the `_csrf` form field (`SessionAuthMiddleware::CSRF_FIELD`) or `X-CSRF-Token` header (`SessionAuthMiddleware::CSRF_HEADER`); missing or invalid tokens return `403 Forbidden` (`application/problem+json` + `Cache-Control: no-store`). Note that `SessionAuthMiddleware` protects **authenticated session** routes only — unauthenticated public routes (`meta: ['public' => true]`) bypass `SessionAuthMiddleware` and must implement their own abuse/replay protections if they accept state-changing submissions.
+
+### Security Headers (`AdminSecurityHeadersMiddleware` & Opt-In `SecurityHeadersMiddleware`)
+
+- **Admin UI (`/admin`)**: `AdminModule` automatically registers `PhrameCms\Admin\Http\AdminSecurityHeadersMiddleware` globally at priority `200`. It delegates to `PhrameCms\Routing\Middleware\SecurityHeadersMiddleware` with `/admin` and `/admin/assets/` prefixes so every `/admin` response receives:
   - `Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'self'`
   - `X-Frame-Options: DENY`
   - `X-Content-Type-Options: nosniff`
   - `Referrer-Policy: same-origin` (preserving `no-referrer` on sensitive flows like one-time login links)
-  - `Cache-Control: no-store` on HTML responses
+  - `Cache-Control: no-store` on HTML responses (and `public, max-age=3600` on `/admin/assets/` 2xx–3xx responses when `Cache-Control` is not already set)
+- **Public themes & custom prefixes (opt-in)**: `RoutingModule` does **not** attach `SecurityHeadersMiddleware` globally so JSON APIs and custom frontends choose their own caching and CSP policy. To harden a public theme or custom path prefix without depending on `phramecms/admin`, register `PhrameCms\Routing\Middleware\SecurityHeadersMiddleware` tagged with `HttpKernel::MIDDLEWARE_TAG`:
+
+```php
+use PhrameCms\Routing\HttpKernel;
+use PhrameCms\Routing\Middleware\SecurityHeadersMiddleware;
+
+// Inside ModuleInterface::register():
+$builder->singleton(
+    'app.public_security_headers',
+    static fn(): SecurityHeadersMiddleware => new SecurityHeadersMiddleware(
+        pathPrefix: '/',
+        assetsPrefix: '/assets/',
+        contentSecurityPolicy: SecurityHeadersMiddleware::DEFAULT_CONTENT_SECURITY_POLICY,
+        htmlCacheControl: null, // keep public HTML cacheable (default is 'no-store')
+        assetCacheControl: 'public, max-age=86400',
+    ),
+);
+$builder->tag('app.public_security_headers', HttpKernel::MIDDLEWARE_TAG, priority: 190);
+```
+
+Because `AdminSecurityHeadersMiddleware` runs at priority `200` (outermost) and your public middleware runs at priority `190` (or scopes to a non-`/admin` `$pathPrefix`), Admin responses still receive `AdminSecurityHeadersMiddleware`'s strict `/admin` CSP and `Cache-Control: no-store` headers.
 
 ## 5. Secret Hygiene
 

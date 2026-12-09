@@ -25,7 +25,7 @@ This recipe adds a custom `/admin/acme/tools` page to the PhrameCMS Admin UI tha
 
 Every custom Admin UI route MUST follow three strict rules:
 
-1. **Always pair `meta: ['auth' => 'session']` with `middlewares: [AdminModule::SESSION_AUTH_MIDDLEWARE_SERVICE]`**. Setting `meta: ['auth' => 'session']` without attaching `AdminModule::SESSION_AUTH_MIDDLEWARE_SERVICE` tells global `BearerAuthMiddleware` to hand off authentication — leaving the route completely unauthenticated if the middleware is omitted!
+1. **Register routes via `AdminRoute::get()` / `AdminRoute::post()`** (`PhrameCms\Admin\Routing\AdminRoute`). `AdminRoute` is a safe-by-construction wrapper over `PhrameCms\Routing\SessionRoute` that automatically prepends `AdminModule::SESSION_AUTH_MIDDLEWARE_SERVICE` and locks `meta['auth'] = 'session'`. Never hand-write `meta: ['auth' => 'session']` without attaching a session auth middleware — doing so tells global `BearerAuthMiddleware` to hand off authentication and leaves the route unauthenticated! (For non-admin session-authenticated routes, use `PhrameCms\Routing\SessionRoute` with `PhrameCms\User\Http\SessionAuthMiddleware::class` or a custom `SessionAuthMiddleware` service ID.)
 2. **Enforce permissions inside the controller** using `PolicyEnforcerInterface::assertAllowed()` (or by delegating to `OperationBus`). `AdminMenuItem::$requiredPermission` hides the sidebar link, but direct URL requests must still be authorized.
 3. **Include `<input type="hidden" name="_csrf" value="{{ csrf_token }}">` on every `<form method="post">`**. `SessionAuthMiddleware` automatically rejects any `POST`, `PUT`, `PATCH`, or `DELETE` request lacking a valid `_csrf` body field or `X-CSRF-Token` header with HTTP `403`.
 
@@ -214,7 +214,7 @@ final class ToolsController
 
 ## Step 4: Register Session-Protected Routes & Wire the Module
 
-Create `src/Routing/ToolsRouteProvider.php`:
+Create `src/Routing/ToolsRouteProvider.php` using `AdminRoute::get()` and `AdminRoute::post()` (for non-admin session-authenticated routes outside `/admin`, use `PhrameCms\Routing\SessionRoute::get()` / `SessionRoute::post()` with your `SessionAuthMiddleware` service ID):
 
 ```php
 <?php
@@ -224,9 +224,8 @@ declare(strict_types=1);
 namespace Acme\Tools\Routing;
 
 use Acme\Tools\Admin\ToolsController;
-use PhrameCms\Admin\AdminModule;
+use PhrameCms\Admin\Routing\AdminRoute;
 use PhrameCms\Routing\Contract\RouteProviderInterface;
-use PhrameCms\Routing\Route;
 use PhrameCms\Routing\RouteCollection;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -239,22 +238,16 @@ final readonly class ToolsRouteProvider implements RouteProviderInterface
 
     public function registerRoutes(RouteCollection $routes): void
     {
-        $routes->add(new Route(
+        $routes->add(AdminRoute::get(
             name: 'acme.admin.tools.index',
-            methods: ['GET'],
             path: '/admin/acme/tools',
             handler: fn(ServerRequestInterface $r): ResponseInterface => $this->controller->index($r),
-            middlewares: [AdminModule::SESSION_AUTH_MIDDLEWARE_SERVICE],
-            meta: ['auth' => 'session'],
         ));
 
-        $routes->add(new Route(
+        $routes->add(AdminRoute::post(
             name: 'acme.admin.tools.rebuild',
-            methods: ['POST'],
             path: '/admin/acme/tools/rebuild',
             handler: fn(ServerRequestInterface $r): ResponseInterface => $this->controller->rebuild($r),
-            middlewares: [AdminModule::SESSION_AUTH_MIDDLEWARE_SERVICE],
-            meta: ['auth' => 'session'],
         ));
     }
 }
