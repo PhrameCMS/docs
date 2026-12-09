@@ -258,7 +258,7 @@ Register custom HTTP routes by implementing `PhrameCms\Routing\Contract\RoutePro
    - Delegate domain reads and writes to `OperationBus` so RBAC, JSON Schema validation, idempotency, and audit logging apply uniformly.
 2. **Public Route** (`meta: ['public' => true]`):
    - Permits unauthenticated requests **only when no `Authorization` header is present**. If an `Authorization` header *is* supplied, `BearerAuthMiddleware` still authenticates it and rejects invalid tokens with `401`.
-   - Reserve strictly for intentionally public endpoints (such as `/api/v1/openapi.json`, `/admin/login`, public site routes, or webhooks performing their own cryptographic verification).
+   - Reserve strictly for intentionally public endpoints (such as `/api/v1/openapi.json`, `/admin/login`, public site routes, or webhooks performing their own cryptographic verification). For public browser forms accepting `POST` submissions, attach opt-in `PhrameCms\Routing\Middleware\CsrfMiddleware` (see below).
 3. **Session-Authenticated Route (`SessionRoute` & `AdminRoute`)**:
    - Prefer the safe-by-construction route factories introduced in `v0.2.0` instead of hand-assembling `meta: ['auth' => 'session']` and `middlewares:`:
      - **`PhrameCms\Routing\SessionRoute`** (`SessionRoute::get()`, `SessionRoute::post()`, `SessionRoute::session()`): Always prepends your `$sessionAuthMiddlewareId` first in the route middleware stack (deduplicating if repeated), strips conflicting `public` / `optional_auth` flags, locks `meta['auth'] = 'session'`, and throws `InvalidArgumentException` if the middleware ID is blank. For non-admin session routes, pass `PhrameCms\User\Http\SessionAuthMiddleware::class` (registered as a singleton by `UserModule` when `phramecms/routing` is installed) or a custom `SessionAuthMiddleware` service ID with your own `$loginPath`, `$cookieName`, `$cookiePath`, or `$secureCookie`.
@@ -348,6 +348,75 @@ $builder->singleton(
 );
 $builder->tag('acme.public_security_headers', HttpKernel::MIDDLEWARE_TAG, priority: 190);
 ```
+
+### Opt-In Public Form CSRF Protection (`CsrfMiddleware`)
+
+`PhrameCms\Routing\Middleware\CsrfMiddleware` provides stateless, opt-in CSRF protection for unauthenticated and public browser `POST` endpoints (such as `/contact`, `/register`, `/comments`, or custom login flows) without requiring an active user session or depending on `phramecms/admin`. `RoutingModule` does **not** auto-register it globally.
+
+Register a `CsrfMiddleware` service in your module and attach it to paired `GET` and `POST` public routes:
+
+```php
+use PhrameCms\Core\Contract\TaggedContainerInterface;
+use PhrameCms\Routing\Contract\RouteProviderInterface;
+use PhrameCms\Routing\Middleware\CsrfMiddleware;
+use PhrameCms\Routing\Route;
+use PhrameCms\Routing\RouteCollection;
+use Psr\Http\Message\ResponseFactoryInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Message\StreamFactoryInterface;
+
+// 1. Inside ModuleInterface::register():
+$builder->singleton(
+    'acme.public_csrf',
+    static fn(TaggedContainerInterface $c): CsrfMiddleware => new CsrfMiddleware(
+        responseFactory: $c->getTyped(ResponseFactoryInterface::class, ResponseFactoryInterface::class),
+        streamFactory: $c->getTyped(StreamFactoryInterface::class, StreamFactoryInterface::class),
+        cookiePath: '/contact',
+        secureCookie: null, // auto-detect from HTTPS, or set true behind a TLS-terminating proxy
+    ),
+);
+
+// 2. Inside RouteProviderInterface::registerRoutes():
+$routes->add(new Route(
+    name: 'acme.contact.form',
+    methods: ['GET'],
+    path: '/contact',
+    handler: fn(ServerRequestInterface $r): ResponseInterface => $this->controller->form($r),
+    middlewares: ['acme.public_csrf'],
+    meta: ['public' => true],
+));
+
+$routes->add(new Route(
+    name: 'acme.contact.submit',
+    methods: ['POST'],
+    path: '/contact',
+    handler: fn(ServerRequestInterface $r): ResponseInterface => $this->controller->submit($r),
+    middlewares: ['acme.public_csrf'],
+    meta: ['public' => true],
+));
+```
+
+In your `GET` (and validation-error `POST`) controller handler, read the issued/active token from `CsrfMiddleware::TOKEN_ATTRIBUTE` (`'phrame.csrf_token'`) and pass it to your template:
+
+```php
+$rawToken = $request->getAttribute(CsrfMiddleware::TOKEN_ATTRIBUTE);
+$csrfToken = is_string($rawToken) ? $rawToken : '';
+
+// Pass ['csrf_token' => $csrfToken] into your template:
+```
+
+```html
+<form method="post" action="/contact">
+    <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+    <!-- form fields -->
+    <button type="submit">Send</button>
+</form>
+```
+
+- `GET` requests issue (or reuse) the 64-character hex `phrame_csrf` cookie (`CsrfMiddleware::DEFAULT_COOKIE_NAME`) via `withAddedHeader('Set-Cookie', ...)`, preserving any other cookies emitted by the handler.
+- `POST` / `PUT` / `PATCH` / `DELETE` requests validate `Sec-Fetch-Site` / `Origin` (Layer 1) and match the `phrame_csrf` cookie against the `_csrf` form field (`CsrfMiddleware::CSRF_FIELD`) or `X-CSRF-Token` header (`CsrfMiddleware::CSRF_HEADER`) in constant time (Layer 2), returning `403 Forbidden` (`application/problem+json`, `Cache-Control: no-store`) on mismatch.
+- On custom login endpoints that upgrade an unauthenticated visitor into a session, clear the pre-auth CSRF cookie alongside the new session cookie using `withAddedHeader('Set-Cookie', CsrfMiddleware::clearCookieHeader(path: '/login', secure: $secure))` (the same pattern `AdminModule::LOGIN_CSRF_MIDDLEWARE_SERVICE` and `AuthController` use for `/admin/login` and `/admin/login/one-time`).
 
 ### Shared Web, User & Entity Utilities (`v0.2.0`)
 

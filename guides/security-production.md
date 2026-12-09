@@ -75,7 +75,7 @@ Set these variables in your process environment (process environment variables a
 | Variable | Production Value | Why It Matters |
 | :--- | :--- | :--- |
 | `PHRAME_DEBUG` | `0` | Keeps `ProblemDetailsResponder` in safe mode: unhandled 500 errors return generic RFC 9457 `application/problem+json` without exception class names, file paths, or stack traces. |
-| `PHRAME_ADMIN_SECURE_COOKIE` | `1` | Forces the `Secure` attribute on `/admin` `phrame_session` cookies (passed as `secureCookie: true` to `AdminModule` / `SessionAuthMiddleware`). Essential behind TLS-terminating reverse proxies where PHP sees an `http://` internal request URI. |
+| `PHRAME_ADMIN_SECURE_COOKIE` | `1` | Forces the `Secure` attribute on `/admin` `phrame_session` and pre-auth `phrame_csrf` cookies (passed as `secureCookie: true` to `AdminModule`, `SessionAuthMiddleware`, `AuthController`, and `AdminModule::LOGIN_CSRF_MIDDLEWARE_SERVICE`). Essential behind TLS-terminating reverse proxies where PHP sees an `http://` internal request URI. |
 | `PHRAME_BASE_URL` | `https://cms.example.test` | Ensures CLI tools such as `./bin/phrame user:login` generate canonical HTTPS URLs. |
 | `PHRAME_DSN` | `pgsql://...` or `mysql://...` | Connects to a concurrent multi-worker database server (see below). |
 | `PHRAME_DISCOVER_COMPOSER_MODULES` | `1` *(or `0`)* | Set to `0` if you want to strictly pin loaded modules to `config/modules.php` without Composer auto-discovery. |
@@ -105,13 +105,34 @@ PhrameCMS enforces two distinct HTTP authentication boundaries:
 - Rejects all other unauthenticated, malformed, duplicate-header, expired, or revoked Bearer requests with `401 Unauthorized` (`application/problem+json` + `WWW-Authenticate: Bearer`).
 - Authenticated agent actors execute strictly with their token's `scopes` allowlist through `RbacPolicyEnforcer`.
 
-### Session Authentication & CSRF Model (`SessionAuthMiddleware` & `SessionRoute`)
+### Session Authentication & Two-Tier CSRF Model
 
-Session authentication and CSRF protection live in `phramecms/user` (`PhrameCms\User\Http\SessionAuthMiddleware`) and apply to both `/admin/*` routes and any custom session-authenticated routes you expose:
+PhrameCMS separates CSRF protection into two tiers based on whether a route runs inside an authenticated browser session or serves an unauthenticated/public browser form:
+
+#### Tier 1: Authenticated Session Routes (`SessionAuthMiddleware` & `SessionRoute`)
+
+Session authentication and per-session CSRF protection live in `phramecms/user` (`PhrameCms\User\Http\SessionAuthMiddleware`) and apply to both `/admin/*` routes and any custom session-authenticated routes you expose:
 
 - **Safe route construction (`SessionRoute` & `AdminRoute`)**: Always construct session-authenticated routes with `PhrameCms\Routing\SessionRoute::get()` / `post()` / `session()` (passing `SessionAuthMiddleware::class` or a custom `SessionAuthMiddleware` service ID) or, for `/admin/*` routes, `PhrameCms\Admin\Routing\AdminRoute::get()` / `post()` / `session()`. Both factories prepend the session auth middleware first in the stack, strip conflicting `public`/`optional_auth` metadata, and lock `meta['auth'] = 'session'` — preventing accidental unauthenticated routes where `meta['auth'] = 'session'` is set without attaching `SessionAuthMiddleware`.
 - **Session cookies (`SessionCookie`)**: Issued as `phrame_session` (`SessionCookie::DEFAULT_NAME`) with `HttpOnly; SameSite=Lax` plus `Secure` whenever `PHRAME_ADMIN_SECURE_COOKIE=1` (or the request scheme is `https`). Note the `Path` scoping: `AdminModule` / `AuthController::DEFAULT_COOKIE_PATH` scopes Admin UI cookies to `Path=/admin`, whereas `SessionCookie::DEFAULT_PATH` (used by `UserModule`'s default `SessionAuthMiddleware::class`) is `Path=/` — custom non-admin routes outside `/admin` need their own login flow issuing cookies with a matching `Path` (for example, `/`).
-- **Authenticated CSRF protection**: `SessionAuthMiddleware` enforces per-session CSRF token validation on every mutating request (`POST`, `PUT`, `PATCH`, `DELETE`) for all session-authenticated routes. Clients must send the active session's token in the `_csrf` form field (`SessionAuthMiddleware::CSRF_FIELD`) or `X-CSRF-Token` header (`SessionAuthMiddleware::CSRF_HEADER`); missing or invalid tokens return `403 Forbidden` (`application/problem+json` + `Cache-Control: no-store`). Note that `SessionAuthMiddleware` protects **authenticated session** routes only — unauthenticated public routes (`meta: ['public' => true]`) bypass `SessionAuthMiddleware` and must implement their own abuse/replay protections if they accept state-changing submissions.
+- **Synchronizer CSRF protection**: `SessionAuthMiddleware` enforces per-session CSRF token validation on every mutating request (`POST`, `PUT`, `PATCH`, `DELETE`) for all session-authenticated routes. Clients must send the active session's token in the `_csrf` form field (`SessionAuthMiddleware::CSRF_FIELD`) or `X-CSRF-Token` header (`SessionAuthMiddleware::CSRF_HEADER`); missing or invalid tokens return `403 Forbidden` (`application/problem+json` + `Cache-Control: no-store`).
+
+#### Tier 2: Unauthenticated & Public Browser Forms (`CsrfMiddleware`)
+
+Because unauthenticated routes (`meta: ['public' => true]`) bypass `SessionAuthMiddleware`, `phramecms/routing` provides an opt-in, stateless PSR-15 middleware — `PhrameCms\Routing\Middleware\CsrfMiddleware` — for login endpoints and public browser forms (such as `/contact`, `/register`, or `/comments`). `RoutingModule` does **not** auto-register `CsrfMiddleware` globally so JSON APIs and webhook endpoints remain unaffected.
+
+`CsrfMiddleware` enforces two-layer protection:
+
+1. **Layer 1 — Fetch Metadata & `Origin` verification** (`enforceOriginCheck: true` by default):
+   - When the `Sec-Fetch-Site` header is present, its value must be `same-origin` (`cross-site`, `same-site`, `none`, or unknown values are rejected with `403`).
+   - When the `Origin` header is present, `'null'` is rejected and the normalized `(scheme, host, port)` must match the request URI (falling back to the `Host` header when the URI host is empty, with default port `80`/`443` normalization).
+   - If neither header is sent, Layer 2 still enforces the token (never fails open).
+2. **Layer 2 — 256-bit double-submit cookie**:
+   - On safe methods (`GET`, `HEAD`, `OPTIONS`), `CsrfMiddleware` strips any incoming `phrame.csrf_token` attribute, reuses a valid existing 64-character lowercase hex `phrame_csrf` cookie (`CsrfMiddleware::DEFAULT_COOKIE_NAME`) without re-issuing `Set-Cookie`, or generates a fresh 256-bit hex token and appends `Set-Cookie` via `withAddedHeader('Set-Cookie', ...)` (preserving sibling cookies). The active token is passed to the handler on request attribute `CsrfMiddleware::TOKEN_ATTRIBUTE` (`'phrame.csrf_token'`).
+   - On mutating methods (`POST`, `PUT`, `PATCH`, `DELETE`), the `phrame_csrf` cookie must match the candidate token submitted in the `_csrf` form field (`CsrfMiddleware::CSRF_FIELD`, read via `RequestHelper::extractFormData()`) or the `X-CSRF-Token` header (`CsrfMiddleware::CSRF_HEADER`) using `hash_equals()`. Failures return `403 Forbidden` (`application/problem+json` with `type: CsrfMiddleware::FORBIDDEN_TYPE` and `Cache-Control: no-store`).
+
+- **Admin login & one-time login protection**: `AdminModule` registers a `CsrfMiddleware` singleton under `AdminModule::LOGIN_CSRF_MIDDLEWARE_SERVICE` (`'phrame.admin.login_csrf_middleware'`) configured with `cookiePath: AuthController::DEFAULT_COOKIE_PATH` (`'/admin'`) and `secureCookie: $secureCookie`. `AdminRouteProvider` attaches it to `GET /admin/login`, `POST /admin/login`, `GET /admin/login/one-time/{token}`, and `POST /admin/login/one-time` while keeping `meta: ['public' => true]`. On successful password login or one-time link redemption, `AuthController` clears the pre-auth CSRF cookie via `withAddedHeader('Set-Cookie', CsrfMiddleware::clearCookieHeader(path: $this->cookiePath, secure: ...))` alongside the newly issued `phrame_session` cookie.
+- **TLS reverse proxies & cookie flags**: By default `CsrfMiddleware` emits `HttpOnly; SameSite=Lax` and infers `Secure` from `https` request URIs when `$secureCookie === null`. Behind a TLS-terminating reverse proxy where PHP receives internal `http://` URIs, set `PHRAME_ADMIN_SECURE_COOKIE=1` for `/admin` and pass `secureCookie: true` to any custom `CsrfMiddleware` instances. `SameSite=None` always requires `Secure` (`CsrfMiddleware` throws `InvalidArgumentException` if `sameSite: 'None'` is combined with `secureCookie: false`, and forces `Secure` when `secureCookie: null`). Use `$pathPrefix` when registering `CsrfMiddleware` globally, or attach it per-route (with `$pathPrefix: null`, the default) on paired `GET`/`POST` form routes. See the [Custom Modules Guide](custom-modules.md#opt-in-public-form-csrf-protection-csrfmiddleware) for a full public form example.
 
 ### Security Headers (`AdminSecurityHeadersMiddleware` & Opt-In `SecurityHeadersMiddleware`)
 
