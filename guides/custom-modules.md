@@ -177,7 +177,7 @@ final readonly class CatalogModule implements ModuleInterface
 
 ### Extension Points Overview
 
-Custom modules plug into PhrameCMS exclusively via the **13 official DI container service tags** (for example, `phrame.operation`, `phrame.event_subscriber`, `phrame.schema_installer`, `phrame.field_type`, `phrame.route_provider`, `phrame.http_middleware`, `phrame.config_schema`, `phrame.cli_command`, `phrame.mcp_resource_provider`, and the four `phrame.admin_*` tags). See the [Service Tags Reference](../reference/service-tags.md) for every tag string, constant FQCN, interface, priority rule, and copy-paste registration snippet.
+Custom modules plug into PhrameCMS exclusively via the **14 official DI container service tags** (for example, `phrame.operation`, `phrame.event_subscriber`, `phrame.schema_installer`, `phrame.field_type`, `phrame.entity_url_provider`, `phrame.route_provider`, `phrame.http_middleware`, `phrame.config_schema`, `phrame.cli_command`, `phrame.mcp_resource_provider`, and the four `phrame.admin_*` tags). See the [Service Tags Reference](../reference/service-tags.md) for every tag string, constant FQCN, interface, priority rule, and copy-paste registration snippet.
 
 ---
 
@@ -259,12 +259,14 @@ Register custom HTTP routes by implementing `PhrameCms\Routing\Contract\RoutePro
 2. **Public Route** (`meta: ['public' => true]`):
    - Permits unauthenticated requests **only when no `Authorization` header is present**. If an `Authorization` header *is* supplied, `BearerAuthMiddleware` still authenticates it and rejects invalid tokens with `401`.
    - Reserve strictly for intentionally public endpoints (such as `/api/v1/openapi.json`, `/admin/login`, public site routes, or webhooks performing their own cryptographic verification).
-3. **Admin Session Route** (`meta: ['auth' => 'session']` + `middlewares: [AdminModule::SESSION_AUTH_MIDDLEWARE_SERVICE]`):
-   - Setting `meta: ['auth' => 'session']` causes `BearerAuthMiddleware` to hand off authentication to route-level `PhrameCms\User\Http\SessionAuthMiddleware` (registered under `AdminModule::SESSION_AUTH_MIDDLEWARE_SERVICE`, value `'phrame.admin.session_auth_middleware'`).
-   - **Never** set `meta: ['auth' => 'session']` without also attaching `AdminModule::SESSION_AUTH_MIDDLEWARE_SERVICE` in `middlewares:` — doing so would leave the route unauthenticated.
-   - `SessionAuthMiddleware` validates the `phrame_session` cookie (`SessionCookie::DEFAULT_NAME`), redirects unauthenticated visitors `302 → /admin/login`, sets `BearerAuthMiddleware::ACTOR_ATTRIBUTE` (`'phrame.actor'`) and `SessionAuthMiddleware::SESSION_ATTRIBUTE` (`'phrame.session'`), and enforces CSRF token verification (`_csrf` parsed body field or `X-CSRF-Token` header; `403` on failure) on every `POST`, `PUT`, `PATCH`, and `DELETE` request.
-   - Inside custom Admin controllers, enforce feature permissions via `OperationBus` or `PolicyEnforcerInterface::assertAllowed()` to match any `requiredPermission` declared on `AdminMenuItem`.
-   - All `/admin` responses automatically receive strict security headers (`Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Cache-Control`) from `PhrameCms\Admin\Http\AdminSecurityHeadersMiddleware` (registered at priority `200`).
+3. **Session-Authenticated Route (`SessionRoute` & `AdminRoute`)**:
+   - Prefer the safe-by-construction route factories introduced in `v0.2.0` instead of hand-assembling `meta: ['auth' => 'session']` and `middlewares:`:
+     - **`PhrameCms\Routing\SessionRoute`** (`SessionRoute::get()`, `SessionRoute::post()`, `SessionRoute::session()`): Always prepends your `$sessionAuthMiddlewareId` first in the route middleware stack (deduplicating if repeated), strips conflicting `public` / `optional_auth` flags, locks `meta['auth'] = 'session'`, and throws `InvalidArgumentException` if the middleware ID is blank. For non-admin session routes, pass `PhrameCms\User\Http\SessionAuthMiddleware::class` (registered as a singleton by `UserModule` when `phramecms/routing` is installed) or a custom `SessionAuthMiddleware` service ID with your own `$loginPath`, `$cookieName`, `$cookiePath`, or `$secureCookie`.
+     - **`PhrameCms\Admin\Routing\AdminRoute`** (`AdminRoute::get()`, `AdminRoute::post()`, `AdminRoute::session()`): Thin Admin-default wrapper over `SessionRoute` that automatically binds `AdminModule::SESSION_AUTH_MIDDLEWARE_SERVICE` (`'phrame.admin.session_auth_middleware'`) and converts `InvalidArgumentException` into `AdminException`.
+   - **Never** set `meta: ['auth' => 'session']` manually without attaching a `SessionAuthMiddleware` service ID — doing so tells `BearerAuthMiddleware` to skip bearer authentication while leaving the route unauthenticated.
+   - `SessionAuthMiddleware` validates the `phrame_session` cookie (`SessionCookie::DEFAULT_NAME`), redirects unauthenticated visitors `302` to its configured `$loginPath` (`/admin/login` by default), sets `BearerAuthMiddleware::ACTOR_ATTRIBUTE` (`'phrame.actor'`) and `SessionAuthMiddleware::SESSION_ATTRIBUTE` (`'phrame.session'`), and enforces CSRF token verification (`_csrf` parsed body field or `X-CSRF-Token` header; `403` on failure) on every `POST`, `PUT`, `PATCH`, and `DELETE` request.
+   - Inside custom controllers, enforce feature permissions via `OperationBus` or `PolicyEnforcerInterface::assertAllowed()` to match any `requiredPermission` declared on `AdminMenuItem`.
+   - All `/admin` responses automatically receive strict security headers (`Content-Security-Policy`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Cache-Control`) from `PhrameCms\Admin\Http\AdminSecurityHeadersMiddleware` (registered at priority `200`). For public themes or custom path prefixes, opt in to `PhrameCms\Routing\Middleware\SecurityHeadersMiddleware` (see below).
 
 ```php
 <?php
@@ -274,10 +276,12 @@ declare(strict_types=1);
 namespace Acme\Catalog\Routing;
 
 use Acme\Catalog\Http\CatalogController;
-use PhrameCms\Admin\AdminModule;
+use PhrameCms\Admin\Routing\AdminRoute;
 use PhrameCms\Routing\Contract\RouteProviderInterface;
 use PhrameCms\Routing\Route;
 use PhrameCms\Routing\RouteCollection;
+use PhrameCms\Routing\SessionRoute;
+use PhrameCms\User\Http\SessionAuthMiddleware;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 
@@ -304,18 +308,105 @@ final readonly class CatalogRouteProvider implements RouteProviderInterface
             handler: fn(ServerRequestInterface $r): ResponseInterface => $this->controller->listItems($r),
         ));
 
+        // Non-admin session-authenticated route (CSRF-protected for mutations)
+        $routes->add(SessionRoute::get(
+            name: 'acme.account.favorites',
+            path: '/account/favorites',
+            handler: fn(ServerRequestInterface $r): ResponseInterface => $this->controller->favorites($r),
+            sessionAuthMiddlewareId: SessionAuthMiddleware::class,
+        ));
+
         // Session-authenticated Admin UI route (CSRF-protected for mutations)
-        $routes->add(new Route(
+        $routes->add(AdminRoute::get(
             name: 'acme.admin.index',
-            methods: ['GET'],
             path: '/admin/acme',
             handler: fn(ServerRequestInterface $r): ResponseInterface => $this->controller->adminPage($r),
-            middlewares: [AdminModule::SESSION_AUTH_MIDDLEWARE_SERVICE],
-            meta: ['auth' => 'session'],
         ));
     }
 }
 ```
+
+### Opt-In Security Headers (`SecurityHeadersMiddleware`)
+
+`PhrameCms\Routing\Middleware\SecurityHeadersMiddleware` is an opt-in PSR-15 middleware that attaches configurable `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` (preserving an existing `no-referrer` header on sensitive responses), and `Cache-Control` headers to requests matching a configured `$pathPrefix`. `RoutingModule` does not register it globally by default so API and custom frontends stay in control; `AdminSecurityHeadersMiddleware` is a thin wrapper delegating to `SecurityHeadersMiddleware` for `/admin` and `/admin/assets/`.
+
+Public themes and custom modules can register their own instance tagged with `HttpKernel::MIDDLEWARE_TAG` (pass `htmlCacheControl: null` when public HTML pages should remain cacheable):
+
+```php
+use PhrameCms\Routing\HttpKernel;
+use PhrameCms\Routing\Middleware\SecurityHeadersMiddleware;
+
+// Inside ModuleInterface::register():
+$builder->singleton(
+    'acme.public_security_headers',
+    static fn(): SecurityHeadersMiddleware => new SecurityHeadersMiddleware(
+        pathPrefix: '/catalog',
+        assetsPrefix: '/catalog/assets/',
+        htmlCacheControl: null,
+        assetCacheControl: 'public, max-age=86400',
+    ),
+);
+$builder->tag('acme.public_security_headers', HttpKernel::MIDDLEWARE_TAG, priority: 190);
+```
+
+### Shared Web, User & Entity Utilities (`v0.2.0`)
+
+As of `v0.2.0`, common HTTP, user, and entity presentation utilities live in `phramecms/routing`, `phramecms/user`, and `phramecms/entity` so public themes and custom modules can use them **without depending on `phramecms/admin`**:
+
+#### HTTP Helpers (`RequestHelper`, `SafeUrlValidator`, `HttpRequestContext`)
+
+- **`PhrameCms\Routing\Http\RequestHelper`** — Stateless PSR-7 request utilities:
+  - `extractFormData(ServerRequestInterface $request): array` — returns `$request->getParsedBody()` or falls back to `parse_str()` for `application/x-www-form-urlencoded` bodies.
+  - `stringParam(array $params, string $key): string` — extracts and trims a string value (or returns `''`).
+  - `isTruthyFlag(mixed $value): bool` — normalizes checkbox/flag values (`true`, `1`, `'1'`, `'true'`, `'on'`, `'yes'`).
+  - `extractValidationMessages(ValidationException $exception): array` — flattens validation errors into `list<string>` (`"path: message"` or `"message"`).
+  - `routeParam(ServerRequestInterface $request, string $name): string` — reads a matched parameter from `HttpKernel::ROUTE_PARAMS_ATTRIBUTE`.
+- **`PhrameCms\Routing\Http\SafeUrlValidator`** — Open-redirect and unsafe-scheme defense:
+  - `isSafeRelativePath(string $url): bool` — accepts same-origin `/` paths only (rejects `//`, `/\`, and ASCII control characters); use this when validating user-supplied redirect targets such as `return_to`.
+  - `isSafeUrl(string $url): bool` — accepts safe relative `/` paths or `http://` / `https://` URLs with a non-empty host and no whitespace/control characters (rejects `javascript:`, `data:`, `vbscript:`).
+  - `sanitizeUrl(?string $url): ?string` — rejects any ASCII control characters before trimming surrounding spaces, returning the sanitized URL or `null`; appropriate for sanitizing rendered link `href`s (such as `EntityUrlResolver` output) rather than same-origin redirects.
+- **`PhrameCms\User\Http\HttpRequestContext`** — Immutable request-scoped auth context:
+  - `HttpRequestContext::fromRequest(ServerRequestInterface $request, string $defaultCorrelationId = 'http-request'): self` — extracts `BearerAuthMiddleware::ACTOR_ATTRIBUTE` (throws `UserException` if missing), optional `SessionAuthMiddleware::SESSION_ATTRIBUTE`, and `HttpRequestContext::CORRELATION_ID_ATTRIBUTE` (`'phrame.correlation_id'`).
+  - `toExecutionContext(bool $dryRun = false, ?string $idempotencyKey = null): ExecutionContext` — constructs an `OperationBus` `ExecutionContext` directly from the request.
+  - `csrfToken(): string` — returns the active session's CSRF token (or `''` when no session is attached).
+
+```php
+use PhrameCms\Core\Operation\OperationBus;
+use PhrameCms\Core\Operation\OperationRequest;
+use PhrameCms\Routing\Http\RequestHelper;
+use PhrameCms\Routing\Http\SafeUrlValidator;
+use PhrameCms\User\Http\HttpRequestContext;
+use Psr\Http\Message\ServerRequestInterface;
+
+$ctx = HttpRequestContext::fromRequest($request, 'acme-catalog-save');
+$form = RequestHelper::extractFormData($request);
+$slug = RequestHelper::routeParam($request, 'slug');
+$returnToCandidate = RequestHelper::stringParam($form, 'return_to');
+$returnTo = SafeUrlValidator::isSafeRelativePath($returnToCandidate) ? $returnToCandidate : '/catalog';
+
+$result = $operationBus->execute(new OperationRequest(
+    operation: 'acme.item.update',
+    input: ['slug' => $slug, 'featured' => RequestHelper::isTruthyFlag($form['featured'] ?? false)],
+    context: $ctx->toExecutionContext(),
+));
+```
+
+#### Actor Display Labels (`ActorLabelResolver`)
+
+`UserModule` registers `PhrameCms\User\Security\ActorLabelResolver` as a singleton wired to `UserRepositoryInterface` and `AgentTokenRepositoryInterface`. Inject it anywhere you display author, editor, or audit actor names without hardcoding user/token queries:
+
+- `resolve(string $actorId, ?string $actorType = null): string` and `resolveNullable(?string $actorId, ?string $actorType = null): ?string` — resolves `usr_*` and `tok_*` IDs (or `system`) into human-readable labels with a per-request in-memory cache, falling back to the raw ID when not found.
+- `resolveActor(ActorInterface $actor): string` — uses `DisplayableInterface::displayLabel()` when available, otherwise falls back to `resolve()`.
+- `preload(array $labels): void`, `preloadUsers(iterable $users): void`, `preloadAgentTokens(iterable $tokens): void`, and `clear(): void` — batch-warm or reset the cache to avoid N+1 lookups on listing pages.
+
+#### Entity Public URLs & Workflow Display Helpers (`EntityUrlResolver`, `WorkflowState`)
+
+- **`EntityUrlProviderInterface` & `EntityUrlResolver`**: Implement `PhrameCms\Entity\Contract\EntityUrlProviderInterface` and tag it with `EntityUrlProviderInterface::SERVICE_TAG` (`'phrame.entity_url_provider'`). `EntityModule` registers `PhrameCms\Entity\Url\EntityUrlResolver` as a singleton that evaluates tagged providers in descending priority order (FIFO ties) via `resolve($entityType, $bundle, $id, $fields, $state)` or `resolveForRecord(EntityRecord $record)` and returns the first non-null, non-empty trimmed URL. Always pass resolved URLs through `SafeUrlValidator::sanitizeUrl()` before rendering them in HTML links.
+- **`WorkflowState::label()` & `WorkflowState::transitionVerb()`**: Built-in display labels and action verbs live directly on `PhrameCms\Entity\Workflow\WorkflowState` so public themes and custom modules do not duplicate workflow copy:
+  - `WorkflowState::Draft` → `label()` = `'Draft'`, `transitionVerb()` = `'Move to Draft'`
+  - `WorkflowState::InReview` → `label()` = `'In Review'`, `transitionVerb()` = `'Submit for Review'`
+  - `WorkflowState::Published` → `label()` = `'Published'`, `transitionVerb()` = `'Publish'`
+  - `WorkflowState::Archived` → `label()` = `'Archived'`, `transitionVerb()` = `'Archive'`
 
 ---
 
