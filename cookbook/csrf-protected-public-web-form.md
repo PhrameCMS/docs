@@ -277,7 +277,7 @@ final class ContactController
 
 ## Step 4: Wire `CsrfMiddleware`, Public Routes, and `ContactModule`
 
-Create `src/Routing/ContactRouteProvider.php` attaching the `acme.contact.csrf` middleware service to both `GET /contact` and `POST /contact`:
+Create `src/Routing/ContactRouteProvider.php` attaching `ContactModule::CSRF_MIDDLEWARE_SERVICE` (`'acme.contact.csrf_middleware'`) to both `GET /contact` and `POST /contact`:
 
 ```php
 <?php

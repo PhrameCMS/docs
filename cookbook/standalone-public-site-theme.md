@@ -25,7 +25,7 @@ This recipe builds a reusable, Composer-packaged public site theme (`acme/phrame
 
 It automatically integrates with:
 - `HtmlResponderInterface` for active-theme template rendering (`theme.site_name`, `theme.stylesheets`, `theme.scripts`, `theme.variables`) and safe redirects
-- `/theme/assets/{file}` allowlisted static asset serving with `ETag` / `304 Not Modified` caching
+- `/theme/assets/{file}` allowlisted static asset serving (`Cache-Control: public, max-age=3600`, `X-Content-Type-Options: nosniff`, `realpath()` directory confinement)
 - Project-level template and asset overrides via `templates/site/` (`PHRAME_SITE_TEMPLATES_DIR`) and `assets/site/` (`PHRAME_SITE_ASSETS_DIR`)
 - `site.settings` configuration (`config.set`) and the conditional **Public Site Theme** switcher at `/admin/appearance` whenever `phramecms/admin` is also installed
 
@@ -322,7 +322,6 @@ final readonly class EditorialThemeModule implements ModuleInterface
                 pathPrefix: '/',
                 assetsPrefix: '/theme/assets/',
                 htmlCacheControl: null,
-                assetCacheControl: 'public, max-age=86400',
             ),
         );
         $builder->tag('acme.editorial.security_headers', HttpKernel::MIDDLEWARE_TAG, priority: 190);
@@ -423,22 +422,34 @@ final class EditorialSiteThemeTest extends TestCase
             self::assertStringContainsString('/theme/assets/editorial.css', $html);
             self::assertStringContainsString('data-theme="editorial"', $html);
 
-            // 2. Allowlisted theme asset is served publicly with ETag support
+            // 2. Allowlisted theme asset is served publicly; unlisted filenames return 404
             $css = $http->handle(new ServerRequest('GET', '/theme/assets/editorial.css'));
             self::assertSame(200, $css->getStatusCode());
             self::assertSame('text/css; charset=utf-8', $css->getHeaderLine('Content-Type'));
-            $etag = $css->getHeaderLine('ETag');
-            self::assertNotSame('', $etag);
+            self::assertSame('nosniff', $css->getHeaderLine('X-Content-Type-Options'));
+            self::assertSame('public, max-age=3600', $css->getHeaderLine('Cache-Control'));
+            self::assertStringContainsString('--accent: #0f766e;', (string) $css->getBody());
 
-            $notModified = $http->handle(
-                (new ServerRequest('GET', '/theme/assets/editorial.css'))
-                    ->withHeader('If-None-Match', $etag),
-            );
-            self::assertSame(304, $notModified->getStatusCode());
+            $missing = $http->handle(new ServerRequest('GET', '/theme/assets/unknown.css'));
+            self::assertSame(404, $missing->getStatusCode());
 
-            // 3. Project template override takes precedence over theme template
+            // 3. Project template override takes precedence over theme template (fresh Kernel / renderer)
             file_put_contents($overrideDir . '/home.html.twig', '<h1>Custom Override: {{ theme.site_name }}</h1>');
-            $overridden = $http->handle(new ServerRequest('GET', '/'));
+
+            $overrideKernel = new Kernel([
+                new ConfigModule(),
+                new RoutingModule(),
+                new ThemeModule(
+                    siteTemplateOverridePaths: [$overrideDir],
+                    defaultSiteTheme: EditorialSiteTheme::ID,
+                    defaultSiteName: 'Acme News',
+                ),
+                new EditorialThemeModule(),
+            ]);
+            $overrideKernel->boot();
+
+            $overrideHttp = $overrideKernel->container()->getTyped(HttpKernel::class, HttpKernel::class);
+            $overridden = $overrideHttp->handle(new ServerRequest('GET', '/'));
             self::assertSame(200, $overridden->getStatusCode());
             self::assertSame('<h1>Custom Override: Acme News</h1>', trim((string) $overridden->getBody()));
         } finally {
