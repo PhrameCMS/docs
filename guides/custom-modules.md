@@ -10,11 +10,13 @@ related:
   - reference/service-tags
   - reference/operations-mcp
   - reference/cli-commands
+  - recipe/standalone-public-site-theme
+  - recipe/csrf-protected-public-web-form
 ---
 
 # Custom Modules Guide
 
-This guide is the authoritative specification for authoring, securing, packaging, and testing custom modules in **PhrameCMS**. Every interface, constant, method signature, and invariant below reflects the merged contracts across `phramecms/core`, all 10 official modules (`database`, `config`, `routing`, `user`, `entity`, `proposal`, `api`, `mcp`, `cli`, `admin`), and `phramecms/skeleton`.
+This guide is the authoritative specification for authoring, securing, packaging, and testing custom modules in **PhrameCMS**. Every interface, constant, method signature, and invariant below reflects the merged contracts across `phramecms/core`, all 12 official modules (`database`, `config`, `routing`, `theme`, `user`, `entity`, `proposal`, `form`, `api`, `mcp`, `cli`, `admin`), and `phramecms/skeleton`.
 
 For quick lookup tables of all container tags, built-in operations, CLI commands, and runtime environment variables, see:
 - [Service Tags Reference](../reference/service-tags.md)
@@ -41,8 +43,8 @@ PhrameCMS separates **declarative content modeling** from **custom PHP behavior*
 - Exposing custom domain **Operations** through `OperationBus` (automatically surfaced across CLI, MCP, and Change Proposals).
 - Subscribing to **domain events** (`EntityPreSaveEvent`, `EntityPostSaveEvent`, `ConfigChangedEvent`, and others) or mutating schemas/specs via **Alter events** (`BundleSchemaAlterEvent`, `OpenApiAlterEvent`).
 - Managing custom relational **database tables** (`SchemaInstallerInterface`).
-- Introducing new structured **Field Types** (`FieldTypeInterface`) and/or custom **Admin UI widgets** (`FieldFormWidgetInterface`).
-- Adding custom **HTTP endpoints**, **PSR-15 middleware**, **Admin pages / navigation / themes / Twig namespaces**, **CLI commands**, **config schemas**, or **read-only MCP resources**.
+- Introducing new structured **Field Types** (`FieldTypeInterface`) and/or custom **Form Widgets** (`FieldFormWidgetInterface`, shared across public forms and `/admin/content`).
+- Adding custom **HTTP endpoints**, **PSR-15 middleware**, **public site themes / template namespaces / static assets / Twig filters**, **Admin pages / navigation / themes / dashboard widgets / Twig namespaces**, **CLI commands**, **config schemas**, or **read-only MCP resources**.
 
 ---
 
@@ -96,9 +98,11 @@ Official module names for `dependencies()`:
 | `PhrameCms\Database\DatabaseModule` | `DatabaseModule::NAME` (`'phrame.database'`) |
 | `PhrameCms\Config\ConfigModule` | `ConfigModule::NAME` (`'phrame.config'`) |
 | `PhrameCms\Routing\RoutingModule` | `RoutingModule::NAME` (`'phrame.routing'`) |
+| `PhrameCms\Theme\ThemeModule` | `ThemeModule::NAME` (`'phrame.theme'`) |
 | `PhrameCms\User\UserModule` | `UserModule::NAME` (`'phrame.user'`) |
 | `PhrameCms\Entity\EntityModule` | `EntityModule::NAME` (`'phrame.entity'`) |
 | `PhrameCms\Proposal\ProposalModule` | `ProposalModule::NAME` (`'phrame.proposal'`) |
+| `PhrameCms\Form\FormModule` | `FormModule::NAME` (`'phrame.form'`) |
 | `PhrameCms\Api\ApiModule` | `ApiModule::NAME` (`'phrame.api'`) |
 | `PhrameCms\Mcp\McpModule` | `McpModule::NAME` (`'phrame.mcp'`) |
 | `PhrameCms\Cli\CliModule` | `'phrame.cli'` |
@@ -177,7 +181,7 @@ final readonly class CatalogModule implements ModuleInterface
 
 ### Extension Points Overview
 
-Custom modules plug into PhrameCMS exclusively via the **14 official DI container service tags** (for example, `phrame.operation`, `phrame.event_subscriber`, `phrame.schema_installer`, `phrame.field_type`, `phrame.entity_url_provider`, `phrame.route_provider`, `phrame.http_middleware`, `phrame.config_schema`, `phrame.cli_command`, `phrame.mcp_resource_provider`, and the four `phrame.admin_*` tags). See the [Service Tags Reference](../reference/service-tags.md) for every tag string, constant FQCN, interface, priority rule, and copy-paste registration snippet.
+Custom modules plug into PhrameCMS exclusively via the **20 official DI container service tags** (for example, `phrame.operation`, `phrame.event_subscriber`, `phrame.schema_installer`, `phrame.field_type`, `phrame.entity_url_provider`, `phrame.route_provider`, `phrame.http_middleware`, `phrame.config_schema`, `phrame.cli_command`, `phrame.mcp_resource_provider`, the four `phramecms/theme` tags, `phrame.field_widget`, and the five `phrame.admin_*` tags). See the [Service Tags Reference](../reference/service-tags.md) for every tag string, constant FQCN, interface, priority rule, and copy-paste registration snippet.
 
 ---
 
@@ -479,39 +483,66 @@ $result = $operationBus->execute(new OperationRequest(
 
 ---
 
-## 5. Admin UI Extensibility
+## 5. Public Site Theming, Interactive Forms & Admin UI Extensibility
 
-### Sidebar Navigation (`AdminMenuProviderInterface`)
+### Public Site Theming (`phramecms/theme`)
+
+`ThemeModule` (`phrame.theme`) provides a standalone, Twig-backed rendering and theming layer for public websites with **zero dependency on `phramecms/admin`**:
+
+- **Public Site Themes (`SiteThemeInterface`, tag `phrame.site_theme`)**: Implement `PhrameCms\Theme\Contract\SiteThemeInterface` to package a selectable public site theme. Active theme selection and site title are persisted in `site.settings` (`theme`, `site_name`), validated by `SiteSettingsSchemaProvider`, and resolved by `SiteSettingsResolver`. When `AdminModule` is installed alongside one or more registered `SiteThemeInterface` services, `/admin/appearance` automatically surfaces a **Public Site Theme** switcher (`POST /admin/appearance/site`).
+- **Site Template Namespaces (`SiteTemplateNamespaceProviderInterface`, tag `phrame.site_template_namespace`)**: Register `@namespace/...` Twig template namespaces for public routes and partials. Project overrides under `<siteOverridePath>/modules/<namespace>/` (for example, `templates/site/modules/acme/`) take precedence over module templates.
+- **Site Static Assets (`SiteAssetProviderInterface`, tag `phrame.site_asset_provider`)**: Expose explicit allowlisted CSS/JS assets under `/theme/assets/ext/{namespace}/{file}` served by `StaticAssetResponder` (`Cache-Control: public, max-age=3600`, `X-Content-Type-Options: nosniff`, `realpath()` directory confinement) with optional `pathPrefixes()` enqueueing into `theme.stylesheets` / `theme.scripts`.
+- **Headless Zero-Route Guarantee**: `ThemeRouteProvider` mounts `/theme/assets/{file}` and `/theme/assets/ext/{namespace}/{file}` **only** when at least one `SiteThemeInterface` or `SiteAssetProviderInterface` is registered. Headless JSON:API / MCP deployments expose zero `/theme/assets/*` endpoints.
+- **HTML Rendering (`HtmlResponderInterface`)**: Inject `PhrameCms\Theme\Contract\HtmlResponderInterface` (`html()`, `notFound()`, `redirect()`) in public site controllers to render templates with active theme context (`theme.id`, `theme.label`, `theme.site_name`, `theme.stylesheets`, `theme.scripts`, `theme.variables`) and safe same-origin redirect validation.
+- **Scoped Template Filters (`TemplateFilterProviderInterface`, tag `phrame.template_filter_provider`)**: Register pure PHP Twig filters via `TemplateFilterDefinition(name: '...', callable: ..., isSafeHtml: false, scopes: ['site'])`. Pass `scopes: []` to apply to both `'site'` and `'admin'`, or restrict explicitly to `['site']` or `['admin']`.
+
+See the [Standalone Public Site Theme Cookbook](../cookbook/standalone-public-site-theme.md) for a complete end-to-end example.
+
+### Shared Interactive Form Engine (`phramecms/form`)
+
+`FormModule` (`phrame.form`) provides a schema-driven form engine shared by both public site forms and `/admin/content`:
+
+- **Standalone & Entity-Backed Forms (`FormDefinition` & `FormProcessor`)**: Construct a `FormDefinition` from explicit `FormFieldDescriptor` instances (or `FormDefinition::fromSchema()`), render `GET` views with `FormProcessor::createView()`, process `POST` submissions with `FormProcessor::process()` (running type coercion, JSON Schema validation, and optional custom validation), and render HTML using `{% include '@form/form.html.twig' with { form: form } only %}` or `{% include '@form/fields.html.twig' with { fields: form.fields } only %}`.
+- **Opt-In Public Form Progressive Enhancement**: `FormModule` registers `@form` (`FormSiteTemplateNamespaceProvider`) and safe form Twig filters automatically, but defaults to `exposeSiteAssets: false` so headless deployments remain zero-route. Pass `new FormModule(exposeSiteAssets: true, siteAssetPathPrefixes: ['/contact'])` to serve `/theme/assets/ext/form/form.js` (repeater controls and auto-slug) on public form routes.
+- **Shared Custom Form Widgets (`FieldFormWidgetInterface`, tag `phrame.field_widget`)**:
+  - Implement `PhrameCms\Form\Contract\FieldFormWidgetInterface` (tag `phrame.field_widget`) to customize HTML form rendering, value formatting, and `POST` submission coercion for any built-in or custom field type across both public forms and `/admin/content`.
+  - `SchemaFormMapper` and `FormViewBuilder` resolve `phrame.field_widget` services in descending tag priority order; the first matching widget handles that field type.
+  - Implement the optional `PhrameCms\Form\Contract\ContextAwareFieldFormWidgetInterface` (`supportsContext(FieldWidgetContext $context): bool`) to restrict a widget by `$context->scope` (`'admin'` vs `'site'`), `$context->textFormat`, cardinality, or field metadata. For example, `AdminModule` registers `AdminMarkdownFieldWidget` and `AdminJsonFieldWidget` at priority `-100` scoped strictly to `$context->scope === FormModule::ADMIN_SCOPE` (`'admin'`), so public site forms never inherit Admin-only editors and custom widgets at priority `>= 0` override them cleanly.
+  - `inputType(?FieldStorageDefinition $storage = null, ?FieldInstanceDefinition $instance = null): string` accepts nullable entity schema definitions (both are `null` in standalone non-entity forms) and must return one of `FormFieldDescriptor::INPUT_TYPES` (`text`, `textarea`, `number`, `checkbox`, `datetime-local`, `json`, `color`, `date`, `time`, `email`, `url`, `tel`, `range`, `search`, `password`, `hidden`).
+  - Returning a template name from `template()` (for example, `@acme/widgets/money.html.twig`) causes `@form/fields.html.twig` and Admin `partials/form_fields.html.twig` to render `{% include field.widget_template with { field: field } only %}`. Always use `{{ field.input_id }}` and `{{ field.input_name }}` inside custom widget templates so the same partial works in both `fields[...]` Admin forms and unprefixed public forms.
+  - `coerce()` returns `FieldCoercionResult::value($v)`, `FieldCoercionResult::empty()`, `FieldCoercionResult::delegate()` (for presentation-only widgets that want `SchemaFormMapper`'s built-in coercion), or `FieldCoercionResult::errors([new ValidationError(...)])` (surfacing inline per-field errors with HTTP `422`).
+  - `formatForForm()` returns `?string` — return `null` to fall back to `FormViewBuilder`'s built-in formatting.
+
+See the [CSRF-Protected Public Web Form Cookbook](../cookbook/csrf-protected-public-web-form.md) and [Custom Field Type and Widget Cookbook](../cookbook/custom-field-type-and-widget.md).
+
+### Admin UI Extensibility (`phramecms/admin`)
+
+#### Sidebar Navigation (`AdminMenuProviderInterface`)
 
 - Implement `PhrameCms\Admin\Contract\AdminMenuProviderInterface` (tag `phrame.admin_menu`) and return `list<AdminMenuItem>`.
 - `AdminMenuBuilder` collects all tagged menu providers, groups items by `$item->group`, sorts by `$item->weight`, and automatically hides any item whose `$item->requiredPermission` is denied for the active actor via `PolicyEnforcerInterface`.
 
-### Template Namespaces & Override Precedence (`AdminTemplateNamespaceProviderInterface`)
+#### Admin Template Namespaces & Override Precedence (`AdminTemplateNamespaceProviderInterface`)
 
 - Implement `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface` (tag `phrame.admin_template_namespace`) returning `array<string, string>` mapping namespace names (matching `/\A[a-z][a-z0-9_]*\z/`, excluding reserved `admin_base`) to template directories.
-- `TwigTemplateRenderer` registers built-in Admin templates under `@admin_base` and resolves default templates in precedence order:
+- `AdminModule` instantiates its own isolated `PhrameCms\Theme\Bridge\TwigTemplateRenderer` under `AdminModule::RENDERER_SERVICE` (`'phrame.admin.template_renderer'`, scope `'admin'`), registering built-in Admin templates under `@admin_base` and resolving default templates in precedence order:
   1. Project overrides (`templates/admin/`, or `PHRAME_ADMIN_TEMPLATES_DIR`)
-  2. Active theme paths (`AdminThemeInterface::templatePaths()`)
+  2. Active Admin theme paths (`AdminThemeInterface::templatePaths()`)
   3. Built-in `phramecms/admin` templates (`@admin_base`)
-- For every custom module namespace (for example, `@acme`), `TwigTemplateRenderer` automatically checks `<projectOverridePath>/modules/<namespace>/` (for example, `templates/admin/modules/acme/`) **ahead of** the module's own template directory. Site owners can override any individual module template without touching `vendor/`.
-- Custom Admin pages should extend `layout.html.twig` (to inherit the active theme) and render via `AdminResponder::renderPage($request, '@acme/page.html.twig', 'Page Title', $context)`, which automatically populates `page_title`, `current_path`, `csrf_token`, `actor`, `nav_groups`, and `theme`.
+- For every custom Admin module namespace (for example, `@acme`), `TwigTemplateRenderer` automatically checks `<projectOverridePath>/modules/<namespace>/` (for example, `templates/admin/modules/acme/`) **ahead of** the module's own template directory. Site owners can override any individual module template without touching `vendor/`.
+- Custom Admin pages should extend `layout.html.twig` (to inherit the active Admin theme) and render via `AdminResponder::renderPage($request, '@acme/page.html.twig', 'Page Title', $context)`, which automatically populates `page_title`, `current_path`, `csrf_token`, `actor`, `nav_groups`, and `theme`.
 
-### Custom Themes (`AdminThemeInterface`)
+#### Custom Admin Themes, Assets & Dashboard Widgets
 
-- Implement `PhrameCms\Admin\Contract\AdminThemeInterface` (tag `phrame.admin_theme`) to expose a selectable Admin UI theme at `/admin/appearance` or via `config/sync/admin.settings.json`.
+- **Admin Themes (`AdminThemeInterface`, tag `phrame.admin_theme`)**: Expose a selectable Admin UI theme at `/admin/appearance` or via `config/sync/admin.settings.json`.
+- **Admin Static Assets (`AdminAssetProviderInterface`, tag `phrame.admin_asset_provider`)**: Serve allowlisted module CSS/JS under `/admin/assets/ext/{namespace}/{file}` and enqueue them under the Admin UI's strict `default-src 'self'` CSP.
+- **Dashboard Widgets (`AdminDashboardWidgetInterface`, tag `phrame.admin_dashboard_widget`)**: Contribute permission-filtered KPI cards and/or Twig partial cards to `/admin`.
 
-### Custom Form Widgets (`FieldFormWidgetInterface`)
+### Hexagonal Twig Boundaries & Surface Isolation
 
-- Implement `PhrameCms\Admin\Contract\FieldFormWidgetInterface` (tag `phrame.admin_field_widget`) to customize `/admin/content/...` HTML form rendering, value formatting, and POST submission coercion for any built-in or custom field type.
-- `SchemaFormMapper` and `FormViewBuilder` resolve `phrame.admin_field_widget` services in descending tag priority order; the first widget where `supports($fieldType)` returns `true` handles that field type.
-- `inputType()` must return one of `FormFieldDescriptor::INPUT_TYPES` (`text`, `textarea`, `number`, `checkbox`, `datetime-local`, `json`, `color`, `date`, `time`, `email`, `url`, `tel`, `range`, `search`).
-- Returning a template name from `template()` (for example, `@acme/widgets/money.html.twig`) causes `partials/form_fields.html.twig` to render `{% include field.widget_template with { field: field } only %}`; returning `null` renders the built-in HTML control.
-- `coerce()` returns `FieldCoercionResult::value($v)`, `FieldCoercionResult::empty()`, or `FieldCoercionResult::errors([new ValidationError(...)])` (which surfaces inline per-field errors with HTTP `422`).
-
-### Hexagonal Twig Boundaries
-
-- Twig (`Twig\Environment`, `Twig\Loader\FilesystemLoader`) is strictly encapsulated inside `PhrameCms\Admin\Bridge\TwigTemplateRenderer` (Anti-Corruption Layer) and is **never** exposed in any public PhrameCMS contract or method signature.
-- `TwigTemplateRenderer` enforces `autoescape => 'html'` and `strict_variables => true`. Custom modules MUST depend only on `PhrameCms\Admin\Contract\TemplateRendererInterface` or `PhrameCms\Admin\Http\AdminResponder` and pass plain associative arrays into `.html.twig` templates.
+- Twig (`Twig\Environment`, `Twig\Loader\FilesystemLoader`) is strictly encapsulated inside `PhrameCms\Theme\Bridge\TwigTemplateRenderer` (Anti-Corruption Layer) and is **never** exposed in any public PhrameCMS contract or method signature. Neither `phramecms/admin` nor `phramecms/form` depends on `twig/twig`.
+- `TwigTemplateRenderer` enforces `autoescape => 'html'` and `strict_variables => true`. Custom modules MUST depend only on `PhrameCms\Theme\Contract\TemplateRendererInterface` / `PhrameCms\Theme\Contract\HtmlResponderInterface` (for public site rendering) or `PhrameCms\Admin\Http\AdminResponder` (for Admin pages) and pass plain associative arrays into `.html.twig` templates.
+- **Strict DI Surface Isolation**: Public site rendering (`TemplateRendererInterface::class` → `ThemeModule::SITE_RENDERER_SERVICE`, scope `'site'`) and Admin UI rendering (`AdminModule::RENDERER_SERVICE`, scope `'admin'`) are distinct container services backed by separate theme registries, asset registries, template namespaces, and override directories (`templates/site` vs `templates/admin`). Public site themes and overrides can never alter `/admin`.
 
 ---
 
@@ -649,7 +680,7 @@ final class CatalogModuleTest extends TestCase
 }
 ```
 
-Inside a `phramecms/skeleton` project, you can boot the complete 10-module stack (including `config/modules.php` discovery, `AdminModule`, `EntityModule`, `ProposalModule`, and `CliApplication`) directly via:
+Inside a `phramecms/skeleton` project, you can boot the complete 12-module stack (including `config/modules.php` discovery, `ThemeModule`, `FormModule`, `AdminModule`, `EntityModule`, `ProposalModule`, and `CliApplication`) directly via:
 
 ```php
 $kernel = App\AppBootstrap::boot(new App\AppConfig(

@@ -4,12 +4,12 @@ slug: service-tags
 package: phramecms/cms
 category: service-tags
 weight: 10
-summary: "Complete reference of all 14 official PhrameCMS DI container service tags, constants, interfaces, priority behavior, and registration snippets."
+summary: "Complete reference of all 20 official PhrameCMS DI container service tags, constants, interfaces, priority behavior, and registration snippets."
 ---
 
 # Service Tags Reference
 
-PhrameCMS modules extend the core runtime and official packages through **14 official DI container service tags**. Each tag is discovered automatically by its owning module when the container builds or boots.
+PhrameCMS modules extend the core runtime and official packages through **20 official DI container service tags**. Each tag is discovered automatically by its owning module when the container builds or boots.
 
 ## Priority & Resolution Semantics
 
@@ -22,7 +22,7 @@ All tags are managed by `PhrameCms\Core\Container\ContainerBuilder`:
 
 ---
 
-## Summary Table (All 14 Official Service Tags)
+## Summary Table (All 20 Official Service Tags)
 
 | # | Tag String | Constant FQCN | Interface FQCN | Owning Package | Priority Behavior |
 | :-: | :--- | :--- | :--- | :--- | :--- |
@@ -36,10 +36,16 @@ All tags are managed by `PhrameCms\Core\Container\ContainerBuilder`:
 | 8 | `phrame.config_schema` | `PhrameCms\Config\Contract\ConfigSchemaProviderInterface::SERVICE_TAG` | `PhrameCms\Config\Contract\ConfigSchemaProviderInterface` | `phramecms/config` | Registered in descending tag priority order; matched by `prefix()`. |
 | 9 | `phrame.cli_command` | `PhrameCms\Cli\CliApplication::COMMAND_TAG` | `PhrameCms\Cli\Contract\CommandInterface` | `phramecms/cli` | Registered into `CliApplication` in descending tag priority order. |
 | 10 | `phrame.mcp_resource_provider` | `PhrameCms\Mcp\Contract\McpResourceProviderInterface::SERVICE_TAG` | `PhrameCms\Mcp\Contract\McpResourceProviderInterface` | `phramecms/mcp` | Higher priority providers list resources first and win first-match in `resources/read` (`supports($uri)`). |
-| 11 | `phrame.admin_menu` | `PhrameCms\Admin\Contract\AdminMenuProviderInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminMenuProviderInterface` | `phramecms/admin` | Items are collected across all providers and sorted by `AdminMenuItem::$weight` within each group. |
-| 12 | `phrame.admin_theme` | `PhrameCms\Admin\Contract\AdminThemeInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminThemeInterface` | `phramecms/admin` | Registered by unique `AdminThemeInterface::id()` into `AdminThemeRegistry`. |
-| 13 | `phrame.admin_template_namespace` | `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface` | `phramecms/admin` | Higher priority providers register Twig namespaces first in `TwigTemplateRenderer`. |
-| 14 | `phrame.admin_field_widget` | `PhrameCms\Admin\Contract\FieldFormWidgetInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\FieldFormWidgetInterface` | `phramecms/admin` | **First-match wins**: higher priority widgets take precedence when `supports($fieldType)` returns `true`. |
+| 11 | `phrame.site_theme` | `PhrameCms\Theme\Contract\SiteThemeInterface::SERVICE_TAG` | `PhrameCms\Theme\Contract\SiteThemeInterface` | `phramecms/theme` | Registered by unique `ThemeInterface::id()` into `ThemeModule::SITE_THEME_REGISTRY_SERVICE` (`ThemeRegistry`). |
+| 12 | `phrame.site_template_namespace` | `PhrameCms\Theme\Contract\SiteTemplateNamespaceProviderInterface::SERVICE_TAG` | `PhrameCms\Theme\Contract\SiteTemplateNamespaceProviderInterface` | `phramecms/theme` | Higher priority providers register public site Twig namespaces first in `ThemeModule::SITE_RENDERER_SERVICE`. |
+| 13 | `phrame.site_asset_provider` | `PhrameCms\Theme\Contract\SiteAssetProviderInterface::SERVICE_TAG` | `PhrameCms\Theme\Contract\SiteAssetProviderInterface` | `phramecms/theme` | Registered by unique `AssetProviderInterface::namespace()` into `ThemeModule::SITE_ASSET_REGISTRY_SERVICE`; stylesheets/scripts enqueue in priority order. |
+| 14 | `phrame.template_filter_provider` | `PhrameCms\Theme\Contract\TemplateFilterProviderInterface::SERVICE_TAG` | `PhrameCms\Theme\Contract\TemplateFilterProviderInterface` | `phramecms/theme` | Registered in descending tag priority order on matching renderer scopes (`'site'` and/or `'admin'`); duplicate filter names within a scope fail. |
+| 15 | `phrame.field_widget` | `PhrameCms\Form\Contract\FieldFormWidgetInterface::SERVICE_TAG` | `PhrameCms\Form\Contract\FieldFormWidgetInterface` | `phramecms/form` | **First-match wins**: higher priority widgets take precedence when `supportsContext($context)` (for `ContextAwareFieldFormWidgetInterface`) or `supports($fieldType)` returns `true`. |
+| 16 | `phrame.admin_menu` | `PhrameCms\Admin\Contract\AdminMenuProviderInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminMenuProviderInterface` | `phramecms/admin` | Items are collected across all providers and sorted by `AdminMenuItem::$weight` within each group. |
+| 17 | `phrame.admin_theme` | `PhrameCms\Admin\Contract\AdminThemeInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminThemeInterface` | `phramecms/admin` | Registered by unique `ThemeInterface::id()` into `AdminModule::THEME_REGISTRY_SERVICE` (`ThemeRegistry`). |
+| 18 | `phrame.admin_template_namespace` | `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface` | `phramecms/admin` | Higher priority providers register Admin Twig namespaces first in `AdminModule::RENDERER_SERVICE`. |
+| 19 | `phrame.admin_asset_provider` | `PhrameCms\Admin\Contract\AdminAssetProviderInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminAssetProviderInterface` | `phramecms/admin` | Registered by unique `AssetProviderInterface::namespace()` into `AdminModule::ASSET_REGISTRY_SERVICE` (`/admin/assets/ext/{namespace}/{file}`). |
+| 20 | `phrame.admin_dashboard_widget` | `PhrameCms\Admin\Contract\AdminDashboardWidgetInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminDashboardWidgetInterface` | `phramecms/admin` | Collected across all providers and sorted by `AdminDashboardWidgetInterface::weight()` (ascending), filtered by `requiredPermission()`. |
 
 ---
 
@@ -461,7 +467,175 @@ final readonly class AcmeResourceProvider implements McpResourceProviderInterfac
 $builder->autowire(AcmeResourceProvider::class, [McpResourceProviderInterface::SERVICE_TAG]);
 ```
 
-### 11. `phrame.admin_menu`
+### 11. `phrame.site_theme`
+
+- **Constant**: `PhrameCms\Theme\Contract\SiteThemeInterface::SERVICE_TAG`
+- **Interface**: `PhrameCms\Theme\Contract\SiteThemeInterface` (extends `PhrameCms\Theme\Contract\ThemeInterface`)
+- **Package**: `phramecms/theme`
+- **Purpose**: Registers a standalone public site theme selectable via `site.settings` (`theme`, `site_name`) or `/admin/appearance` (when `AdminModule` is installed). Registering at least one site theme also activates public `/theme/assets/{file}` asset serving.
+
+```php
+use PhrameCms\Theme\Contract\SiteThemeInterface;
+
+final readonly class EditorialSiteTheme implements SiteThemeInterface
+{
+    public function id(): string { return 'editorial'; }
+    public function label(): string { return 'Editorial'; }
+    public function templatePaths(): array { return [__DIR__ . '/templates']; }
+    public function assets(): array
+    {
+        return [
+            'editorial.css' => ['path' => __DIR__ . '/assets/editorial.css', 'contentType' => 'text/css; charset=utf-8'],
+        ];
+    }
+    public function stylesheets(): array { return ['/theme/assets/editorial.css']; }
+    public function scripts(): array { return []; }
+    public function variables(): array { return ['accent' => '#0f766e']; }
+}
+
+// ModuleInterface::register():
+$builder->autowire(EditorialSiteTheme::class, [SiteThemeInterface::SERVICE_TAG]);
+```
+
+### 12. `phrame.site_template_namespace`
+
+- **Constant**: `PhrameCms\Theme\Contract\SiteTemplateNamespaceProviderInterface::SERVICE_TAG`
+- **Interface**: `PhrameCms\Theme\Contract\SiteTemplateNamespaceProviderInterface` (extends `PhrameCms\Theme\Contract\TemplateNamespaceProviderInterface`)
+- **Package**: `phramecms/theme`
+- **Purpose**: Registers a module-scoped Twig namespace (matching `/\A[a-z][a-z0-9_]*\z/`) on the public site renderer (`ThemeModule::SITE_RENDERER_SERVICE`, scope `'site'`). Project overrides under `templates/site/modules/<namespace>/` (or `PHRAME_SITE_TEMPLATES_DIR`) take precedence over module templates.
+
+```php
+use PhrameCms\Theme\Contract\SiteTemplateNamespaceProviderInterface;
+
+final readonly class BlogTemplateNamespaceProvider implements SiteTemplateNamespaceProviderInterface
+{
+    /** @return array<string, string> */
+    public function namespaces(): array
+    {
+        return ['acme_blog' => __DIR__ . '/templates'];
+    }
+}
+
+// ModuleInterface::register():
+$builder->autowire(BlogTemplateNamespaceProvider::class, [SiteTemplateNamespaceProviderInterface::SERVICE_TAG]);
+```
+
+### 13. `phrame.site_asset_provider`
+
+- **Constant**: `PhrameCms\Theme\Contract\SiteAssetProviderInterface::SERVICE_TAG`
+- **Interface**: `PhrameCms\Theme\Contract\SiteAssetProviderInterface` (extends `PhrameCms\Theme\Contract\AssetProviderInterface`)
+- **Package**: `phramecms/theme`
+- **Purpose**: Exposes allowlisted module CSS/JS assets under `/theme/assets/ext/{namespace}/{file}` and optionally enqueues them in `HtmlResponderInterface` (`theme.stylesheets` / `theme.scripts`) for matching `pathPrefixes()`.
+
+```php
+use PhrameCms\Theme\Contract\SiteAssetProviderInterface;
+
+final readonly class BlogSiteAssetProvider implements SiteAssetProviderInterface
+{
+    public function namespace(): string { return 'acme_blog'; }
+    public function assets(): array
+    {
+        return [
+            'blog.css' => ['path' => __DIR__ . '/assets/blog.css', 'contentType' => 'text/css; charset=utf-8'],
+        ];
+    }
+    public function stylesheets(): array { return ['/theme/assets/ext/acme_blog/blog.css']; }
+    public function scripts(): array { return []; }
+    public function pathPrefixes(): array { return ['/blog']; }
+}
+
+// ModuleInterface::register():
+$builder->autowire(BlogSiteAssetProvider::class, [SiteAssetProviderInterface::SERVICE_TAG]);
+```
+
+### 14. `phrame.template_filter_provider`
+
+- **Constant**: `PhrameCms\Theme\Contract\TemplateFilterProviderInterface::SERVICE_TAG`
+- **Interface**: `PhrameCms\Theme\Contract\TemplateFilterProviderInterface`
+- **Package**: `phramecms/theme`
+- **Purpose**: Registers pure PHP Twig filters on `TwigTemplateRenderer` without importing `Twig\*` in custom modules. Pass `scopes: []` on `TemplateFilterDefinition` to register on all renderer scopes, or scope explicitly to `['site']` or `['admin']`.
+
+```php
+use PhrameCms\Theme\Contract\TemplateFilterDefinition;
+use PhrameCms\Theme\Contract\TemplateFilterProviderInterface;
+
+final readonly class AcmeFilterProvider implements TemplateFilterProviderInterface
+{
+    /** @return list<TemplateFilterDefinition> */
+    public function filters(): array
+    {
+        return [
+            new TemplateFilterDefinition(
+                name: 'reading_minutes',
+                callable: static fn(string $text): int => max(1, (int) ceil(str_word_count($text) / 200)),
+                isSafeHtml: false,
+                scopes: ['site'],
+            ),
+        ];
+    }
+}
+
+// ModuleInterface::register():
+$builder->autowire(AcmeFilterProvider::class, [TemplateFilterProviderInterface::SERVICE_TAG]);
+```
+
+### 15. `phrame.field_widget`
+
+- **Constant**: `PhrameCms\Form\Contract\FieldFormWidgetInterface::SERVICE_TAG`
+- **Interface**: `PhrameCms\Form\Contract\FieldFormWidgetInterface` (optional companion `PhrameCms\Form\Contract\ContextAwareFieldFormWidgetInterface`)
+- **Package**: `phramecms/form`
+- **Purpose**: Customizes HTML form rendering, value formatting, and `POST` submission coercion for any built-in or custom field type across both public site forms and `/admin/content`. Widgets are evaluated in descending tag priority order; the first matching widget wins. Implement `ContextAwareFieldFormWidgetInterface` to filter by `$context->scope` (`'site'` vs `'admin'`) or field metadata, and return `FieldCoercionResult::delegate()` for presentation-only widgets that defer coercion to `SchemaFormMapper`.
+
+```php
+use PhrameCms\Core\Schema\ValidationError;
+use PhrameCms\Entity\Schema\FieldInstanceDefinition;
+use PhrameCms\Entity\Schema\FieldStorageDefinition;
+use PhrameCms\Form\Contract\FieldFormWidgetInterface;
+use PhrameCms\Form\FieldCoercionResult;
+use PhrameCms\Form\FormFieldDescriptor;
+
+final readonly class MoneyFieldWidget implements FieldFormWidgetInterface
+{
+    public function supports(string $fieldType): bool { return $fieldType === 'money'; }
+
+    public function inputType(
+        ?FieldStorageDefinition $storage = null,
+        ?FieldInstanceDefinition $instance = null,
+    ): string {
+        return 'text';
+    }
+
+    public function template(): ?string { return '@acme/widgets/money.html.twig'; }
+
+    public function coerce(mixed $rawValue, FormFieldDescriptor $descriptor, string $path): FieldCoercionResult
+    {
+        if (!is_string($rawValue) || trim($rawValue) === '') {
+            return FieldCoercionResult::empty();
+        }
+        if (preg_match('/\A(\d+)(?:\.(\d{2}))?\s+([A-Z]{3})\z/', trim($rawValue), $m) !== 1) {
+            return FieldCoercionResult::errors([new ValidationError($path, 'Expected "19.99 USD".', 'format')]);
+        }
+
+        return FieldCoercionResult::value([
+            'amount_cents' => ((int) $m[1] * 100) + ($m[2] !== '' ? (int) $m[2] : 0),
+            'currency' => $m[3],
+        ]);
+    }
+
+    public function formatForForm(mixed $value, FormFieldDescriptor $descriptor): ?string
+    {
+        return is_array($value) && is_int($value['amount_cents'] ?? null) && is_string($value['currency'] ?? null)
+            ? sprintf('%d.%02d %s', intdiv($value['amount_cents'], 100), $value['amount_cents'] % 100, $value['currency'])
+            : '';
+    }
+}
+
+// ModuleInterface::register():
+$builder->autowire(MoneyFieldWidget::class);
+$builder->tag(MoneyFieldWidget::class, FieldFormWidgetInterface::SERVICE_TAG, priority: 10);
+```
+
+### 16. `phrame.admin_menu`
 
 - **Constant**: `PhrameCms\Admin\Contract\AdminMenuProviderInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Admin\Contract\AdminMenuProviderInterface`
@@ -494,12 +668,12 @@ final readonly class AcmeMenuProvider implements AdminMenuProviderInterface
 $builder->autowire(AcmeMenuProvider::class, [AdminMenuProviderInterface::SERVICE_TAG]);
 ```
 
-### 12. `phrame.admin_theme`
+### 17. `phrame.admin_theme`
 
 - **Constant**: `PhrameCms\Admin\Contract\AdminThemeInterface::SERVICE_TAG`
-- **Interface**: `PhrameCms\Admin\Contract\AdminThemeInterface`
+- **Interface**: `PhrameCms\Admin\Contract\AdminThemeInterface` (extends `PhrameCms\Theme\Contract\ThemeInterface`)
 - **Package**: `phramecms/admin`
-- **Purpose**: Registers a pluggable Admin UI theme selectable at `/admin/appearance` or in `config/sync/admin.settings.json`.
+- **Purpose**: Registers a pluggable Admin UI theme selectable at `/admin/appearance` or in `config/sync/admin.settings.json`. Strictly isolated from `phrame.site_theme`.
 
 ```php
 use PhrameCms\Admin\Contract\AdminThemeInterface;
@@ -524,12 +698,12 @@ final readonly class AcmeDarkTheme implements AdminThemeInterface
 $builder->autowire(AcmeDarkTheme::class, [AdminThemeInterface::SERVICE_TAG]);
 ```
 
-### 13. `phrame.admin_template_namespace`
+### 18. `phrame.admin_template_namespace`
 
 - **Constant**: `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface::SERVICE_TAG`
-- **Interface**: `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface`
+- **Interface**: `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface` (extends `PhrameCms\Theme\Contract\TemplateNamespaceProviderInterface`)
 - **Package**: `phramecms/admin`
-- **Purpose**: Registers a module-scoped Twig namespace (matching `/\A[a-z][a-z0-9_]*\z/`, excluding `admin_base`) so custom pages and widgets can render `@my_module/...` templates while supporting project overrides under `templates/admin/modules/<namespace>/`.
+- **Purpose**: Registers a module-scoped Twig namespace (matching `/\A[a-z][a-z0-9_]*\z/`, excluding `admin_base`) on the isolated Admin renderer (`AdminModule::RENDERER_SERVICE`, scope `'admin'`) so custom pages and widgets can render `@my_module/...` templates while supporting project overrides under `templates/admin/modules/<namespace>/`.
 
 ```php
 use PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface;
@@ -547,51 +721,64 @@ final readonly class AcmeTemplateNamespaceProvider implements AdminTemplateNames
 $builder->autowire(AcmeTemplateNamespaceProvider::class, [AdminTemplateNamespaceProviderInterface::SERVICE_TAG]);
 ```
 
-### 14. `phrame.admin_field_widget`
+### 19. `phrame.admin_asset_provider`
 
-- **Constant**: `PhrameCms\Admin\Contract\FieldFormWidgetInterface::SERVICE_TAG`
-- **Interface**: `PhrameCms\Admin\Contract\FieldFormWidgetInterface`
+- **Constant**: `PhrameCms\Admin\Contract\AdminAssetProviderInterface::SERVICE_TAG`
+- **Interface**: `PhrameCms\Admin\Contract\AdminAssetProviderInterface` (extends `PhrameCms\Theme\Contract\AssetProviderInterface`)
 - **Package**: `phramecms/admin`
-- **Purpose**: Customizes `/admin/content/...` HTML form rendering, value formatting, and POST submission coercion for any built-in or custom field type. Widgets are evaluated in descending tag priority order; the first widget whose `supports($fieldType)` returns `true` wins.
+- **Purpose**: Registers module- or widget-owned static CSS/JS assets served under `/admin/assets/ext/{namespace}/{file}` and optionally enqueued into `<head>` under the Admin UI's strict `default-src 'self'` CSP.
 
 ```php
-use PhrameCms\Admin\Contract\FieldFormWidgetInterface;
-use PhrameCms\Admin\Form\FieldCoercionResult;
-use PhrameCms\Admin\Form\FormFieldDescriptor;
-use PhrameCms\Core\Schema\ValidationError;
-use PhrameCms\Entity\Schema\FieldInstanceDefinition;
-use PhrameCms\Entity\Schema\FieldStorageDefinition;
+use PhrameCms\Admin\Contract\AdminAssetProviderInterface;
 
-final readonly class MoneyFieldWidget implements FieldFormWidgetInterface
+final readonly class AcmeAdminAssetProvider implements AdminAssetProviderInterface
 {
-    public function supports(string $fieldType): bool { return $fieldType === 'money'; }
-    public function inputType(FieldStorageDefinition $storage, FieldInstanceDefinition $instance): string { return 'text'; }
-    public function template(): ?string { return '@acme/widgets/money.html.twig'; }
-
-    public function coerce(mixed $rawValue, FormFieldDescriptor $descriptor, string $path): FieldCoercionResult
+    public function namespace(): string { return 'acme'; }
+    public function assets(): array
     {
-        if (!is_string($rawValue) || trim($rawValue) === '') {
-            return FieldCoercionResult::empty();
-        }
-        if (preg_match('/\A(\d+)(?:\.(\d{2}))?\s+([A-Z]{3})\z/', trim($rawValue), $m) !== 1) {
-            return FieldCoercionResult::errors([new ValidationError($path, 'Expected "19.99 USD".', 'format')]);
-        }
-
-        return FieldCoercionResult::value([
-            'amount_cents' => ((int) $m[1] * 100) + ($m[2] !== '' ? (int) $m[2] : 0),
-            'currency' => $m[3],
-        ]);
+        return [
+            'acme-widget.js' => ['path' => __DIR__ . '/assets/acme-widget.js', 'contentType' => 'application/javascript; charset=utf-8'],
+        ];
     }
-
-    public function formatForForm(mixed $value, FormFieldDescriptor $descriptor): string
-    {
-        return is_array($value) && is_int($value['amount_cents'] ?? null) && is_string($value['currency'] ?? null)
-            ? sprintf('%d.%02d %s', intdiv($value['amount_cents'], 100), $value['amount_cents'] % 100, $value['currency'])
-            : '';
-    }
+    public function stylesheets(): array { return []; }
+    public function scripts(): array { return ['/admin/assets/ext/acme/acme-widget.js']; }
+    public function pathPrefixes(): array { return ['/admin/content']; }
 }
 
 // ModuleInterface::register():
-$builder->autowire(MoneyFieldWidget::class);
-$builder->tag(MoneyFieldWidget::class, FieldFormWidgetInterface::SERVICE_TAG, priority: 10);
+$builder->autowire(AcmeAdminAssetProvider::class, [AdminAssetProviderInterface::SERVICE_TAG]);
+```
+
+### 20. `phrame.admin_dashboard_widget`
+
+- **Constant**: `PhrameCms\Admin\Contract\AdminDashboardWidgetInterface::SERVICE_TAG`
+- **Interface**: `PhrameCms\Admin\Contract\AdminDashboardWidgetInterface`
+- **Package**: `phramecms/admin`
+- **Purpose**: Contributes permission-filtered KPI metric items and/or server-rendered Twig partial cards to the `/admin` Dashboard, ordered by ascending `weight()`.
+
+```php
+use PhrameCms\Admin\Contract\AdminDashboardWidgetInterface;
+use PhrameCms\Core\Contract\ActorInterface;
+use PhrameCms\Core\Operation\ExecutionContext;
+
+final readonly class AcmeDashboardWidget implements AdminDashboardWidgetInterface
+{
+    public function id(): string { return 'acme.overview'; }
+    public function title(): string { return 'Acme Overview'; }
+    public function weight(): int { return 50; }
+    public function requiredPermission(): ?string { return 'acme.read'; }
+
+    public function kpiItems(ActorInterface $actor, ExecutionContext $context): array
+    {
+        return [
+            ['label' => 'Active Items', 'value' => 42, 'href' => '/admin/acme', 'link_label' => 'Manage'],
+        ];
+    }
+
+    public function template(): ?string { return null; }
+    public function templateContext(ActorInterface $actor, ExecutionContext $context): array { return []; }
+}
+
+// ModuleInterface::register():
+$builder->autowire(AcmeDashboardWidget::class, [AdminDashboardWidgetInterface::SERVICE_TAG]);
 ```

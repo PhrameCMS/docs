@@ -9,7 +9,9 @@ prerequisites: "PHP 8.5, Composer, and a PhrameCMS project with phramecms/admin 
 packages_used:
   - phramecms/core
   - phramecms/routing
+  - phramecms/theme
   - phramecms/user
+  - phramecms/form
   - phramecms/admin
 related:
   - guide/custom-modules
@@ -327,8 +329,10 @@ use PhrameCms\Core\Security\ActorType;
 use PhrameCms\Database\DatabaseModule;
 use PhrameCms\Database\Schema\SchemaInstallRunner;
 use PhrameCms\Entity\EntityModule;
+use PhrameCms\Form\FormModule;
 use PhrameCms\Routing\HttpKernel;
 use PhrameCms\Routing\RoutingModule;
+use PhrameCms\Theme\ThemeModule;
 use PhrameCms\User\Http\SessionCookie;
 use PhrameCms\User\Security\AuthenticatedActor;
 use PhrameCms\User\Security\SessionManager;
@@ -343,8 +347,10 @@ final class ToolsAdminPageTest extends TestCase
             new DatabaseModule('memory://'),
             new ConfigModule(),
             new RoutingModule(),
+            new ThemeModule(),
             new UserModule(),
             new EntityModule(),
+            new FormModule(),
             new AdminModule(),
             new ToolsModule(),
         ]);
