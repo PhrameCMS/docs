@@ -4,7 +4,7 @@ slug: custom-field-type-and-widget
 category: content-modeling
 difficulty: intermediate
 weight: 10
-summary: "Build a structured money FieldTypeInterface with a shared FieldFormWidgetInterface (phrame.field_widget), Twig partial via AdminTemplateNamespaceProviderInterface, module registration, and an in-process PHPUnit test."
+summary: "Build a structured money FieldTypeInterface with a shared FieldFormWidgetInterface (phrame.field_widget), Admin and public site Twig template namespaces, module registration, and an in-process PHPUnit test."
 prerequisites: "PHP 8.5, Composer, and a working PhrameCMS project or module package."
 packages_used:
   - phramecms/core
@@ -26,9 +26,9 @@ This recipe builds a complete `money` field type (`{ amount_cents: int, currency
 
 1. `MoneyFieldType` implementing `FieldTypeInterface` (`phrame.field_type`)
 2. `MoneyFieldWidget` implementing `PhrameCms\Form\Contract\FieldFormWidgetInterface` (`phrame.field_widget`)
-3. `CommerceTemplateNamespaceProvider` implementing both `AdminTemplateNamespaceProviderInterface` (`phrame.admin_template_namespace`) and `SiteTemplateNamespaceProviderInterface` (`phrame.site_template_namespace`) so `@acme_commerce/widgets/money.html.twig` resolves on both `/admin` and public site forms
+3. `CommerceAdminTemplateNamespaceProvider` (`phrame.admin_template_namespace`) and `CommerceSiteTemplateNamespaceProvider` (`phrame.site_template_namespace`) so `@acme_commerce/widgets/money.html.twig` resolves on both `/admin` and public site forms
 4. `@acme_commerce/widgets/money.html.twig` Twig widget partial using `field.input_id` and `field.input_name`
-5. `CommerceModule` wiring all three services with `ModuleInterface`
+5. `CommerceModule` wiring all module services with `ModuleInterface`
 6. An in-process PHPUnit test verifying schema compilation, entity persistence, and form coercion + rendering
 
 ---
@@ -217,9 +217,11 @@ final readonly class MoneyFieldWidget implements FieldFormWidgetInterface
 
 ---
 
-## Step 3: Add the Twig Template Namespace & Widget Partial
+## Step 3: Add the Twig Template Namespaces & Widget Partial
 
-Register a module-scoped Twig namespace (matching `/\A[a-z][a-z0-9_]*\z/`, excluding reserved `admin_base`) in `src/Theme/CommerceTemplateNamespaceProvider.php`. Implementing both `AdminTemplateNamespaceProviderInterface` and `SiteTemplateNamespaceProviderInterface` lets the same `@acme_commerce` namespace work seamlessly in both `/admin/content` and public `phramecms/form` forms:
+Register your module-scoped Twig namespace (matching `/\A[a-z][a-z0-9_]*\z/`, excluding reserved `admin_base`) on each surface with a small dedicated provider class. Because `AdminTemplateNamespaceProviderInterface` and `SiteTemplateNamespaceProviderInterface` each declare a distinct `SERVICE_TAG` constant, keep them as separate classes pointing at the same `templates/` directory (avoiding PHP constant-inheritance ambiguity while keeping Admin and public site surfaces cleanly decoupled):
+
+Create `src/Theme/CommerceAdminTemplateNamespaceProvider.php`:
 
 ```php
 <?php
@@ -229,11 +231,31 @@ declare(strict_types=1);
 namespace Acme\Commerce\Theme;
 
 use PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface;
+
+final readonly class CommerceAdminTemplateNamespaceProvider implements AdminTemplateNamespaceProviderInterface
+{
+    /** @return array<string, string> */
+    public function namespaces(): array
+    {
+        return [
+            'acme_commerce' => dirname(__DIR__, 2) . '/templates',
+        ];
+    }
+}
+```
+
+Create `src/Theme/CommerceSiteTemplateNamespaceProvider.php`:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace Acme\Commerce\Theme;
+
 use PhrameCms\Theme\Contract\SiteTemplateNamespaceProviderInterface;
 
-final readonly class CommerceTemplateNamespaceProvider implements
-    AdminTemplateNamespaceProviderInterface,
-    SiteTemplateNamespaceProviderInterface
+final readonly class CommerceSiteTemplateNamespaceProvider implements SiteTemplateNamespaceProviderInterface
 {
     /** @return array<string, string> */
     public function namespaces(): array
@@ -281,7 +303,8 @@ namespace Acme\Commerce;
 
 use Acme\Commerce\Field\MoneyFieldType;
 use Acme\Commerce\Form\MoneyFieldWidget;
-use Acme\Commerce\Theme\CommerceTemplateNamespaceProvider;
+use Acme\Commerce\Theme\CommerceAdminTemplateNamespaceProvider;
+use Acme\Commerce\Theme\CommerceSiteTemplateNamespaceProvider;
 use PhrameCms\Admin\AdminModule;
 use PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface;
 use PhrameCms\Core\Contract\ContainerBuilderInterface;
@@ -313,11 +336,12 @@ final readonly class CommerceModule implements ModuleInterface
     {
         $builder->autowire(MoneyFieldType::class, [FieldTypeInterface::SERVICE_TAG]);
         $builder->autowire(
-            CommerceTemplateNamespaceProvider::class,
-            [
-                AdminTemplateNamespaceProviderInterface::SERVICE_TAG,
-                SiteTemplateNamespaceProviderInterface::SERVICE_TAG,
-            ],
+            CommerceAdminTemplateNamespaceProvider::class,
+            [AdminTemplateNamespaceProviderInterface::SERVICE_TAG],
+        );
+        $builder->autowire(
+            CommerceSiteTemplateNamespaceProvider::class,
+            [SiteTemplateNamespaceProviderInterface::SERVICE_TAG],
         );
 
         $builder->autowire(MoneyFieldWidget::class);
