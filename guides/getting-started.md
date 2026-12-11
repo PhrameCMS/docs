@@ -32,7 +32,7 @@ composer create-project phramecms/skeleton my-phrame-site
 cd my-phrame-site
 ```
 
-The starter project gives you thin, production-safe entrypoints backed by `phramecms/cms` (`phramecms/core` + all 10 official modules):
+The starter project gives you thin, production-safe entrypoints backed by `phramecms/cms` (`phramecms/core` + all 12 official modules):
 
 - `public/index.php` — PSR-7/PSR-15 HTTP entrypoint (Admin UI at `/admin`, Headless JSON:API at `/api/v1/*`, Streamable HTTP MCP at `/mcp`)
 - `bin/phrame` — Structured CLI binary supporting `--json`
@@ -225,7 +225,7 @@ If the token is missing, invalid, expired, or revoked, `App\Mcp\StdioRunner` wri
 
 ## Next Steps
 
-- Learn how the micro-kernel, 10 official modules, and `OperationBus` fit together in [Architecture Overview](architecture.md).
+- Learn how the micro-kernel, 12 official modules, and `OperationBus` fit together in [Architecture Overview](architecture.md).
 - Track site configuration and schemas in Git with [Configuration Sync](configuration-sync.md).
 - Configure roles, scoped tokens, and auditing in [Users, RBAC, and AI Agent Tokens](users-rbac-tokens.md).
 - Stage AI-authored changes for human review in [AI Change Proposals & Human Approval Queue](proposals.md).

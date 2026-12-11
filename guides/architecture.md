@@ -3,7 +3,7 @@ title: "Architecture Overview"
 slug: architecture
 section: architecture
 weight: 20
-summary: "Understand PhrameCMS's AI-first micro-kernel design, topological module DAG, 10 official modules, OperationBus pipeline, and hexagonal PSR boundaries."
+summary: "Understand PhrameCMS's AI-first micro-kernel design, topological module DAG, 12 official modules, OperationBus pipeline, and hexagonal PSR boundaries."
 audience: both
 since_version: "0.1"
 related:
@@ -15,7 +15,7 @@ related:
 
 # Architecture Overview
 
-PhrameCMS is an AI-first, API-native, modular PHP 8.5 CMS built around a minimal micro-kernel (`phramecms/core`) and 10 standalone official Composer modules bundled by the `phramecms/cms` metapackage.
+PhrameCMS is an AI-first, API-native, modular PHP 8.5 CMS built around a minimal micro-kernel (`phramecms/core`) and 12 standalone official Composer modules bundled by the `phramecms/cms` metapackage.
 
 ## AI-First Micro-Kernel Design
 
@@ -27,45 +27,49 @@ PhrameCMS is an AI-first, API-native, modular PHP 8.5 CMS built around a minimal
 - **PSR-14 Event Bus (`EventDispatcher`, `ListenerProvider`)**: Auto-discovers services tagged `phrame.event_subscriber` (`EventSubscriberInterface::SERVICE_TAG`).
 - **Centralized Operation Pipeline (`OperationRegistry`, `OperationBus`)**: Auto-discovers services tagged `phrame.operation` (`OperationRegistry::OPERATION_TAG`) so every transport (HTTP API, MCP, CLI, Admin UI) invokes the exact same validated, authorized, auditable domain logic.
 
-## The 10 Official Modules & Dependency Waves
+## The 12 Official Modules & Dependency Waves
 
-The `phramecms/cms` metapackage requires `phramecms/core` plus all 10 official modules. Inspecting each module's `dependencies()` yields the exact runtime dependency graph:
+The `phramecms/cms` metapackage requires `phramecms/core` plus all 12 official modules. Inspecting each module's `dependencies()` yields the exact runtime dependency graph:
 
 ```text
 Wave 0 — Micro-Kernel
   phramecms/core             (Kernel, DI + tags, PSR-14 events, OperationBus, SchemaValidator)
 
-Wave 1 — Foundation Modules (no hard module dependencies)
+Wave 1 — Foundation Modules
   phramecms/database         phrame.database   deps: []
   phramecms/config           phrame.config     deps: []  (optional database storage)
   phramecms/routing          phrame.routing    deps: []
+  phramecms/theme            phrame.theme      deps: [phrame.routing]  (optional phrame.config for site.settings)
 
-Wave 2 — Domain & Governance Modules
+Wave 2 — Domain, Governance & Form Modules
   phramecms/user             phrame.user       deps: [phrame.database]  (optional routing middleware)
   phramecms/entity           phrame.entity     deps: [phrame.database, phrame.config]
   phramecms/proposal         phrame.proposal   deps: [phrame.database]
+  phramecms/form             phrame.form       deps: [phrame.entity]  (optional phrame.theme bridges)
 
 Wave 3 — Interface & Delivery Adapters
   phramecms/api              phrame.api        deps: [phrame.routing, phrame.entity, phrame.config]
   phramecms/mcp              phrame.mcp        deps: []  (auto-discovers operations, optional routing/user)
   phramecms/cli              phrame.cli        deps: []  (auto-discovers commands & OperationBus)
-  phramecms/admin            phrame.admin      deps: [phrame.routing, phrame.user, phrame.entity, phrame.config]
+  phramecms/admin            phrame.admin      deps: [phrame.routing, phrame.user, phrame.entity, phrame.config, phrame.theme, phrame.form]
 ```
 
 | Package | Module Class | Module Name | Declared Dependencies | Responsibility |
 | :--- | :--- | :--- | :--- | :--- |
 | `phramecms/database` | `DatabaseModule` | `phrame.database` | `[]` | DBAL-backed `ConnectionInterface`, `QueryBuilderInterface`, `SchemaBuilderInterface`, `SchemaInstallRunner`, `InMemoryConnection` |
 | `phramecms/config` | `ConfigModule` | `phrame.config` | `[]` | Active config store, canonical JSON `FileConfigStorage`, JSON Schema validation, `ConfigManager`, snapshots, diff & rollback |
-| `phramecms/routing` | `RoutingModule` | `phrame.routing` | `[]` | PSR-7/PSR-15 `Router`, `HttpKernel`, `MiddlewarePipeline`, RFC 9457 `ProblemDetailsResponder` |
+| `phramecms/routing` | `RoutingModule` | `phrame.routing` | `[]` | PSR-7/PSR-15 `Router`, `HttpKernel`, `MiddlewarePipeline`, RFC 9457 `ProblemDetailsResponder`, opt-in `SecurityHeadersMiddleware` & `CsrfMiddleware` |
+| `phramecms/theme` | `ThemeModule` | `phrame.theme` | `['phrame.routing']` | Shared Twig Anti-Corruption Layer (`TwigTemplateRenderer`), `ThemeRegistry`, `AssetRegistry`, `StaticAssetResponder`, `HtmlResponder`, `SiteSettingsResolver` (`site.settings`), conditional `/theme/assets/*` routes |
 | `phramecms/user` | `UserModule` | `phrame.user` | `['phrame.database']` | Users, RBAC roles, `RbacPolicyEnforcer`, `AgentTokenManager`, `SessionManager`, `BearerAuthMiddleware`, `SessionAuthMiddleware`, `DatabaseAuditLogger` |
-| `phramecms/entity` | `EntityModule` | `phrame.entity` | `['phrame.database', 'phrame.config']` | Dynamic entity types, bundles, Drupal-inspired field storages/instances, revisions, workflow states |
+| `phramecms/entity` | `EntityModule` | `phrame.entity` | `['phrame.database', 'phrame.config']` | Dynamic entity types, bundles, Drupal-inspired field storages/instances, revisions, workflow states, `EntityUrlResolver` |
 | `phramecms/proposal` | `ProposalModule` | `phrame.proposal` | `['phrame.database']` | AI-first change proposal queue, `ProposalPreviewActor` dry-run staging, optimistic concurrency (`beforeHash`) |
+| `phramecms/form` | `FormModule` | `phrame.form` | `['phrame.entity']` | Shared interactive form engine (`SchemaFormMapper`, `FormViewBuilder`, `FormDefinition`, `FormProcessor`, `FieldFormWidgetInterface`, `@form` partials & progressive-enhancement `form.js`) |
 | `phramecms/api` | `ApiModule` | `phrame.api` | `['phrame.routing', 'phrame.entity', 'phrame.config']` | Headless JSON:API content/config/schema endpoints and dynamic OpenAPI 3.1 (`OpenApiGenerator`) |
 | `phramecms/mcp` | `McpModule` | `phrame.mcp` | `[]` | Native MCP server (`McpServer`) exposing Operations as tools and `phrame://` state as resources over Stdio and `POST /mcp` |
 | `phramecms/cli` | `CliModule` | `phrame.cli` | `[]` | Structured CLI (`CliApplication`) with `--json`, `op:list`, `op:describe`, `op:run`, and module command discovery |
-| `phramecms/admin` | `AdminModule` | `phrame.admin` | `['phrame.routing', 'phrame.user', 'phrame.entity', 'phrame.config']` | Server-rendered Twig Admin UI (`/admin`) for content, schema, config, access, appearance, proposals, and audit |
+| `phramecms/admin` | `AdminModule` | `phrame.admin` | `['phrame.routing', 'phrame.user', 'phrame.entity', 'phrame.config', 'phrame.theme', 'phrame.form']` | Twig-free Admin UI (`/admin`) for content, schema, config, access, appearance (including conditional Public Site Theme switcher), proposals, and audit — delegating rendering to `phramecms/theme` and form processing to `phramecms/form` |
 
-In `phramecms/skeleton`, `App\AppBootstrap::boot()` registers all 10 official modules, `AppModule`, any installed Composer packages declaring `extra.phramecms.modules` (unless `PHRAME_DISCOVER_COMPOSER_MODULES=0`), and project-local modules from `config/modules.php`.
+In `phramecms/skeleton`, `App\AppBootstrap::boot()` registers all 12 official modules, `AppModule`, any installed Composer packages declaring `extra.phramecms.modules` (unless `PHRAME_DISCOVER_COMPOSER_MODULES=0`), and project-local modules from `config/modules.php`.
 
 ## Centralized `OperationBus` Pipeline
 
@@ -93,9 +97,9 @@ PhrameCMS keeps domain contracts strictly decoupled from third-party libraries a
   - **PSR-14** (`psr/event-dispatcher`) — Domain event dispatching (`EventDispatcherInterface`, `ListenerProviderInterface`)
   - **PSR-20** (`psr/clock`) — Deterministic time via `Psr\Clock\ClockInterface` (`SystemClock` default)
   - **PSR-3** (`psr/log`) — Logging contract in `phramecms/core`
-  - **PSR-7 / PSR-15 / PSR-17** (`psr/http-message`, `psr/http-server-handler`, `psr/http-server-middleware`, `psr/http-factory`) — HTTP requests, responses, middleware, and handlers in `routing`, `user`, `api`, `mcp`, and `admin`
+  - **PSR-7 / PSR-15 / PSR-17** (`psr/http-message`, `psr/http-server-handler`, `psr/http-server-middleware`, `psr/http-factory`) — HTTP requests, responses, middleware, and handlers in `routing`, `theme`, `user`, `api`, `mcp`, and `admin`
 - **Isolated vendor adapters**:
-  - **Twig (`twig/twig`) is isolated strictly inside `phramecms/admin`**, hidden behind `PhrameCms\Admin\Contract\TemplateRendererInterface` (`TwigTemplateRenderer`). No other module depends on Twig or renders HTML.
+  - **Twig (`twig/twig`) is isolated strictly inside `phramecms/theme`**, hidden behind `PhrameCms\Theme\Contract\TemplateRendererInterface` (`PhrameCms\Theme\Bridge\TwigTemplateRenderer`). No other module — including `phramecms/admin` and `phramecms/form` — depends on `twig/twig` or imports `Twig\*`. Public site rendering (`TemplateRendererInterface::class` / `ThemeModule::SITE_RENDERER_SERVICE`, scope `'site'`) and Admin UI rendering (`AdminModule::RENDERER_SERVICE`, scope `'admin'`) use completely separate DI renderer, theme registry, and asset registry instances so public site themes, overrides, and assets can never leak into `/admin`.
   - **Doctrine DBAL** is wrapped strictly inside `phramecms/database` (`DbalConnection`, `DbalQueryBuilder`, `DbalSchemaBuilder`) behind `ConnectionInterface`, `QueryBuilderInterface`, and `SchemaBuilderInterface` — allowing tests and lightweight tooling to swap in `InMemoryConnection` without touching domain code.
 - **Transport parity**: Because all business logic lives in `OperationInterface` implementations, adding a new entity type, field, or custom module operation automatically makes it available across JSON:API, OpenAPI 3.1, MCP tools, CLI (`op:list` / `op:describe` / `op:run`), and the Admin UI.
 

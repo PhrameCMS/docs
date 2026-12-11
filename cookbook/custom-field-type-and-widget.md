@@ -1,32 +1,35 @@
 ---
-title: "Custom Field Type and Admin Widget"
+title: "Custom Field Type and Form Widget"
 slug: custom-field-type-and-widget
 category: content-modeling
 difficulty: intermediate
 weight: 10
-summary: "Build a structured money FieldTypeInterface with a custom Admin UI FieldFormWidgetInterface, Twig partial via AdminTemplateNamespaceProviderInterface, module registration, and an in-process PHPUnit test."
+summary: "Build a structured money FieldTypeInterface with a shared FieldFormWidgetInterface (phrame.field_widget), Twig partial via AdminTemplateNamespaceProviderInterface, module registration, and an in-process PHPUnit test."
 prerequisites: "PHP 8.5, Composer, and a working PhrameCMS project or module package."
 packages_used:
   - phramecms/core
   - phramecms/entity
+  - phramecms/theme
+  - phramecms/form
   - phramecms/admin
 related:
   - guide/custom-modules
   - reference/service-tags
+  - recipe/csrf-protected-public-web-form
 ---
 
-# Custom Field Type and Admin Widget
+# Custom Field Type and Form Widget
 
-This recipe builds a complete `money` field type (`{ amount_cents: int, currency: string }`) that works seamlessly across `field_storage.create`, compiled bundle JSON Schemas, JSON:API, MCP, and the `/admin/content` HTML forms with a dedicated Twig widget partial.
+This recipe builds a complete `money` field type (`{ amount_cents: int, currency: string }`) that works seamlessly across `field_storage.create`, compiled bundle JSON Schemas, JSON:API, MCP, `/admin/content` forms, and public `phramecms/form` forms with a dedicated Twig widget partial.
 
 ## What You Will Build
 
 1. `MoneyFieldType` implementing `FieldTypeInterface` (`phrame.field_type`)
-2. `MoneyFieldWidget` implementing `FieldFormWidgetInterface` (`phrame.admin_field_widget`)
+2. `MoneyFieldWidget` implementing `PhrameCms\Form\Contract\FieldFormWidgetInterface` (`phrame.field_widget`)
 3. `CommerceTemplateNamespaceProvider` implementing `AdminTemplateNamespaceProviderInterface` (`phrame.admin_template_namespace`)
-4. `@acme_commerce/widgets/money.html.twig` Twig widget partial
+4. `@acme_commerce/widgets/money.html.twig` Twig widget partial using `field.input_id` and `field.input_name`
 5. `CommerceModule` wiring all three services with `ModuleInterface`
-6. An in-process PHPUnit test verifying schema compilation, entity persistence, and Admin form coercion + rendering
+6. An in-process PHPUnit test verifying schema compilation, entity persistence, and form coercion + rendering
 
 ---
 
@@ -125,22 +128,22 @@ final readonly class MoneyFieldType implements FieldTypeInterface
 
 ## Step 2: Implement `FieldFormWidgetInterface`
 
-Create `src/Admin/MoneyFieldWidget.php`. `SchemaFormMapper` and `FormViewBuilder` resolve services tagged `FieldFormWidgetInterface::SERVICE_TAG` (`phrame.admin_field_widget`) in descending priority order; the first widget whose `supports($fieldType)` returns `true` handles HTML rendering, form formatting, and `POST` coercion:
+Create `src/Form/MoneyFieldWidget.php`. `SchemaFormMapper` and `FormViewBuilder` in `phramecms/form` resolve services tagged `FieldFormWidgetInterface::SERVICE_TAG` (`phrame.field_widget`) in descending priority order; the first matching widget handles HTML rendering, form formatting, and `POST` coercion across both public site forms and `/admin/content`:
 
 ```php
 <?php
 
 declare(strict_types=1);
 
-namespace Acme\Commerce\Admin;
+namespace Acme\Commerce\Form;
 
 use Acme\Commerce\Field\MoneyFieldType;
-use PhrameCms\Admin\Contract\FieldFormWidgetInterface;
-use PhrameCms\Admin\Form\FieldCoercionResult;
-use PhrameCms\Admin\Form\FormFieldDescriptor;
 use PhrameCms\Core\Schema\ValidationError;
 use PhrameCms\Entity\Schema\FieldInstanceDefinition;
 use PhrameCms\Entity\Schema\FieldStorageDefinition;
+use PhrameCms\Form\Contract\FieldFormWidgetInterface;
+use PhrameCms\Form\FieldCoercionResult;
+use PhrameCms\Form\FormFieldDescriptor;
 
 final readonly class MoneyFieldWidget implements FieldFormWidgetInterface
 {
@@ -149,8 +152,10 @@ final readonly class MoneyFieldWidget implements FieldFormWidgetInterface
         return $fieldType === MoneyFieldType::TYPE;
     }
 
-    public function inputType(FieldStorageDefinition $storage, FieldInstanceDefinition $instance): string
-    {
+    public function inputType(
+        ?FieldStorageDefinition $storage = null,
+        ?FieldInstanceDefinition $instance = null,
+    ): string {
         // Must be one of FormFieldDescriptor::INPUT_TYPES
         return 'text';
     }
@@ -186,7 +191,7 @@ final readonly class MoneyFieldWidget implements FieldFormWidgetInterface
         ]);
     }
 
-    public function formatForForm(mixed $value, FormFieldDescriptor $descriptor): string
+    public function formatForForm(mixed $value, FormFieldDescriptor $descriptor): ?string
     {
         if (
             is_array($value)
@@ -205,6 +210,10 @@ final readonly class MoneyFieldWidget implements FieldFormWidgetInterface
     }
 }
 ```
+
+> **Scoped and presentation-only widgets:**
+> - If a widget should apply only in one surface (for example, `'admin'` only or `'site'` only) or depend on field metadata such as `$context->textFormat`, implement `PhrameCms\Form\Contract\ContextAwareFieldFormWidgetInterface` (`supportsContext(FieldWidgetContext $context): bool`) and return `false` from `supports(string $fieldType)`.
+> - If a widget customizes only the HTML presentation and wants `SchemaFormMapper`'s built-in type coercion, return `FieldCoercionResult::delegate()` from `coerce()` and `null` from `formatForForm()`.
 
 ---
 
@@ -233,18 +242,18 @@ final readonly class CommerceTemplateNamespaceProvider implements AdminTemplateN
 }
 ```
 
-Create `templates/widgets/money.html.twig`. When `partials/form_fields.html.twig` renders a custom widget, it executes `{% include field.widget_template with { field: field } only %}` and renders `field.description` and `field.errors` automatically right after your partial:
+Create `templates/widgets/money.html.twig`. When `partials/form_fields.html.twig` (Admin UI) or `@form/fields.html.twig` (public site forms) renders a custom widget, it executes `{% include field.widget_template with { field: field } only %}` and renders `field.description` and `field.errors` automatically right after your partial. Use `{{ field.input_id }}` and `{{ field.input_name }}` so the widget works in both `fields[...]` Admin forms and unprefixed public forms:
 
 ```twig
-<label class="form-label" for="field_{{ field.name }}">
+<label class="form-label" for="{{ field.input_id }}">
     {{ field.label }}
     {% if field.required %}<span class="form-required" aria-hidden="true">*</span>{% endif %}
 </label>
 <input
     class="form-input"
-    id="field_{{ field.name }}"
-    type="text"
-    name="fields[{{ field.name }}]"
+    id="{{ field.input_id }}"
+    type="{{ field.input_type }}"
+    name="{{ field.input_name }}"
     value="{{ field.value }}"
     placeholder="19.99 USD"
     autocomplete="off"
@@ -252,7 +261,7 @@ Create `templates/widgets/money.html.twig`. When `partials/form_fields.html.twig
 >
 ```
 
-> **Override support:** Site owners can override this partial without editing `vendor/` by placing a file at `templates/admin/modules/acme_commerce/widgets/money.html.twig`.
+> **Override & public-site support:** Site owners can override this partial without editing `vendor/` by placing a file at `templates/admin/modules/acme_commerce/widgets/money.html.twig` (or `templates/site/modules/acme_commerce/widgets/money.html.twig` if you also tag the namespace provider with `SiteTemplateNamespaceProviderInterface::SERVICE_TAG` for public forms).
 
 ---
 
@@ -268,15 +277,16 @@ declare(strict_types=1);
 namespace Acme\Commerce;
 
 use Acme\Commerce\Admin\CommerceTemplateNamespaceProvider;
-use Acme\Commerce\Admin\MoneyFieldWidget;
 use Acme\Commerce\Field\MoneyFieldType;
+use Acme\Commerce\Form\MoneyFieldWidget;
 use PhrameCms\Admin\AdminModule;
 use PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface;
-use PhrameCms\Admin\Contract\FieldFormWidgetInterface;
 use PhrameCms\Core\Contract\ContainerBuilderInterface;
 use PhrameCms\Core\Contract\ModuleInterface;
 use PhrameCms\Entity\Contract\FieldTypeInterface;
 use PhrameCms\Entity\EntityModule;
+use PhrameCms\Form\Contract\FieldFormWidgetInterface;
+use PhrameCms\Form\FormModule;
 use Psr\Container\ContainerInterface;
 
 final readonly class CommerceModule implements ModuleInterface
@@ -291,7 +301,7 @@ final readonly class CommerceModule implements ModuleInterface
     /** @return list<string> */
     public function dependencies(): array
     {
-        return [EntityModule::NAME, AdminModule::NAME];
+        return [EntityModule::NAME, FormModule::NAME, AdminModule::NAME];
     }
 
     public function register(ContainerBuilderInterface $builder): void
@@ -337,9 +347,6 @@ namespace Acme\Commerce\Tests;
 
 use Acme\Commerce\CommerceModule;
 use PhrameCms\Admin\AdminModule;
-use PhrameCms\Admin\Contract\TemplateRendererInterface;
-use PhrameCms\Admin\Form\FormViewBuilder;
-use PhrameCms\Admin\Form\SchemaFormMapper;
 use PhrameCms\Config\ConfigModule;
 use PhrameCms\Core\Kernel;
 use PhrameCms\Core\Operation\ExecutionContext;
@@ -351,7 +358,12 @@ use PhrameCms\Database\Schema\SchemaInstallRunner;
 use PhrameCms\Entity\Contract\BundleSchemaCompilerInterface;
 use PhrameCms\Entity\Contract\EntitySchemaRegistryInterface;
 use PhrameCms\Entity\EntityModule;
+use PhrameCms\Form\FormModule;
+use PhrameCms\Form\FormViewBuilder;
+use PhrameCms\Form\SchemaFormMapper;
 use PhrameCms\Routing\RoutingModule;
+use PhrameCms\Theme\Contract\TemplateRendererInterface;
+use PhrameCms\Theme\ThemeModule;
 use PhrameCms\User\Security\AuthenticatedActor;
 use PhrameCms\User\UserModule;
 use PHPUnit\Framework\TestCase;
@@ -364,8 +376,10 @@ final class MoneyFieldTest extends TestCase
             new DatabaseModule('memory://'),
             new ConfigModule(),
             new RoutingModule(),
+            new ThemeModule(),
             new UserModule(),
             new EntityModule(),
+            new FormModule(),
             new AdminModule(),
             new CommerceModule(),
         ]);
@@ -389,10 +403,10 @@ final class MoneyFieldTest extends TestCase
             'required' => true,
         ], $ctx));
 
-        // 1. Verify Admin form coercion turns "19.99 usd" into canonical money object
+        // 1. Verify Admin-scoped form coercion turns "19.99 usd" into canonical money object
         $compiler = $container->getTyped(BundleSchemaCompilerInterface::class, BundleSchemaCompilerInterface::class);
         $registry = $container->getTyped(EntitySchemaRegistryInterface::class, EntitySchemaRegistryInterface::class);
-        $mapper = $container->getTyped(SchemaFormMapper::class, SchemaFormMapper::class);
+        $mapper = $container->getTyped(AdminModule::FORM_MAPPER_SERVICE, SchemaFormMapper::class);
 
         $descriptors = $mapper->mapFields(
             bundleSchema: $compiler->compile('content', 'product'),
@@ -403,7 +417,7 @@ final class MoneyFieldTest extends TestCase
         $coerced = $mapper->coerceSubmission($descriptors, ['price' => '19.99 usd']);
         self::assertSame(['price' => ['amount_cents' => 1999, 'currency' => 'USD']], $coerced);
 
-        // 2. Persist through OperationBus and verify Twig widget rendering
+        // 2. Persist through OperationBus and verify Admin Twig widget rendering
         $created = $bus->execute(new OperationRequest('entity.create', [
             'entity_type' => 'content',
             'bundle' => 'product',
@@ -411,8 +425,8 @@ final class MoneyFieldTest extends TestCase
         ], $ctx));
         self::assertSame(1999, $created->data['entity']['fields']['price']['amount_cents']);
 
-        $viewBuilder = $container->getTyped(FormViewBuilder::class, FormViewBuilder::class);
-        $renderer = $container->getTyped(TemplateRendererInterface::class, TemplateRendererInterface::class);
+        $viewBuilder = $container->getTyped(AdminModule::FORM_VIEW_BUILDER_SERVICE, FormViewBuilder::class);
+        $renderer = $container->getTyped(AdminModule::RENDERER_SERVICE, TemplateRendererInterface::class);
         $html = $renderer->render('partials/form_fields.html.twig', [
             'fields' => $viewBuilder->buildFieldViews($descriptors, $created->data['entity']['fields']),
         ]);
@@ -426,4 +440,5 @@ final class MoneyFieldTest extends TestCase
 ## Related Documentation
 
 - [Custom Modules Guide](../guides/custom-modules.md) — Module lifecycle, hexagonal Twig boundaries, and template override precedence.
-- [Service Tags Reference](../reference/service-tags.md) — Details on `phrame.field_type`, `phrame.admin_field_widget`, and `phrame.admin_template_namespace`.
+- [Service Tags Reference](../reference/service-tags.md) — Details on `phrame.field_type`, `phrame.field_widget`, and `phrame.admin_template_namespace`.
+- [CSRF-Protected Public Web Form](csrf-protected-public-web-form.md) — Reuse `phramecms/form` and `phrame.field_widget` on public site forms.
