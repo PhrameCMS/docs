@@ -4,7 +4,7 @@ slug: custom-admin-page-with-twig
 category: admin-ui
 difficulty: intermediate
 weight: 40
-summary: "Build a session-authenticated, RBAC-guarded, CSRF-protected Admin UI page with a sidebar menu item, module Twig namespace, AdminResponder::renderPage(), and an in-process HTTP test."
+summary: "Build a session-authenticated, RBAC-guarded, CSRF-protected Admin UI page with a sidebar menu item, module Twig namespace, AdminResponderInterface::renderPage(), and an in-process HTTP test."
 prerequisites: "PHP 8.5, Composer, and a PhrameCMS project with phramecms/admin installed."
 packages_used:
   - phramecms/core
@@ -93,7 +93,7 @@ final readonly class ToolsTemplateNamespaceProvider implements AdminTemplateName
 }
 ```
 
-Create `templates/tools.html.twig` extending `layout.html.twig` (which automatically inherits the active theme, topbar, sidebar `nav_groups`, and `csrf_token` populated by `AdminResponder::renderPage()`):
+Create `templates/tools.html.twig` extending `layout.html.twig` (which automatically inherits the active theme, topbar, sidebar `nav_groups`, and `csrf_token` populated by `AdminResponderInterface::renderPage()`):
 
 ```twig
 {% extends 'layout.html.twig' %}
@@ -123,7 +123,7 @@ Create `templates/tools.html.twig` extending `layout.html.twig` (which automatic
 
 ## Step 3: Implement the Admin Controller
 
-Create `src/Admin/ToolsController.php`. Depend only on `AdminResponder` (never on Twig directly — preserving the hexagonal boundary) and authorize every handler via `PolicyEnforcerInterface::assertAllowed()`:
+Create `src/Admin/ToolsController.php`. Depend only on `AdminResponderInterface` (never on Twig directly — preserving the hexagonal boundary) and authorize every handler via `PolicyEnforcerInterface::assertAllowed()`:
 
 ```php
 <?php
@@ -132,7 +132,7 @@ declare(strict_types=1);
 
 namespace Acme\Tools\Admin;
 
-use PhrameCms\Admin\Http\AdminResponder;
+use PhrameCms\Admin\Contract\AdminResponderInterface;
 use PhrameCms\Core\Contract\ActorInterface;
 use PhrameCms\Core\Contract\PolicyEnforcerInterface;
 use PhrameCms\Core\Exception\AuthorizationException;
@@ -145,7 +145,7 @@ final class ToolsController
     private int $runCount = 0;
 
     public function __construct(
-        private readonly AdminResponder $responder,
+        private readonly AdminResponderInterface $responder,
         private readonly PolicyEnforcerInterface $policyEnforcer,
     ) {}
 
@@ -362,8 +362,12 @@ final class ToolsAdminPageTest extends TestCase
         $bus = $container->getTyped(OperationBus::class, OperationBus::class);
         $http = $container->getTyped(HttpKernel::class, HttpKernel::class);
         $sessions = $container->getTyped(SessionManager::class, SessionManager::class);
-        $system = new AuthenticatedActor(id: 'system', type: ActorType::System, scopes: ['*']);
-        $ctx = new ExecutionContext($system, 'admin-page-test');
+        $seeder = new AuthenticatedActor(
+            id: 'test_seeder',
+            type: ActorType::Agent,
+            scopes: ['role.admin', 'user.write', 'user.admin', 'acme.tools.manage'],
+        );
+        $ctx = new ExecutionContext($seeder, 'admin-page-test');
 
         // Seed role and human user with acme.tools.manage
         $bus->execute(new OperationRequest('role.create', [

@@ -192,12 +192,12 @@ final readonly class RedirectUpsertOperation implements OperationInterface
                 'properties' => [
                     'source_path' => [
                         'type' => 'string',
-                        'pattern' => '^/[a-zA-Z0-9/_-]+$',
+                        'pattern' => '^/(?!/)[a-zA-Z0-9/_-]+$',
                         'maxLength' => 255,
                     ],
                     'target_path' => [
                         'type' => 'string',
-                        'pattern' => '^/[a-zA-Z0-9/_-]+$',
+                        'pattern' => '^/(?!/)[a-zA-Z0-9/_-]+$',
                         'maxLength' => 255,
                     ],
                     'status_code' => [
