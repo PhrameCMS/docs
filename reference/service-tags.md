@@ -32,7 +32,7 @@ All tags are managed by `PhrameCms\Core\Container\ContainerBuilder`:
 | 4 | `phrame.field_type` | `PhrameCms\Entity\Contract\FieldTypeInterface::SERVICE_TAG` | `PhrameCms\Entity\Contract\FieldTypeInterface` | `phramecms/entity` | Registered in descending tag priority order into `FieldTypeRegistry`. |
 | 5 | `phrame.entity_url_provider` | `PhrameCms\Entity\Contract\EntityUrlProviderInterface::SERVICE_TAG` | `PhrameCms\Entity\Contract\EntityUrlProviderInterface` | `phramecms/entity` | **First-match wins**: `EntityUrlResolver` iterates providers in descending tag priority order (FIFO ties) and returns the first non-null, non-empty trimmed URL. |
 | 6 | `phrame.route_provider` | `PhrameCms\Routing\Contract\RouteProviderInterface::SERVICE_TAG` | `PhrameCms\Routing\Contract\RouteProviderInterface` | `phramecms/routing` | Higher priority providers add routes to `RouteCollection` first. |
-| 7 | `phrame.http_middleware` | `PhrameCms\Routing\HttpKernel::MIDDLEWARE_TAG` | `Psr\Http\Server\MiddlewareInterface` | `phramecms/routing` | Higher priority executes outermost/earliest in the PSR-15 pipeline (`AdminSecurityHeadersMiddleware` = `200`, `BearerAuthMiddleware` = `100`). |
+| 7 | `phrame.http_middleware` | `PhrameCms\Routing\HttpKernel::MIDDLEWARE_TAG` | `Psr\Http\Server\MiddlewareInterface` | `phramecms/routing` | Higher priority executes outermost/earliest in the PSR-15 pipeline (`AdminSecurityHeadersMiddleware` = `200`, `CorsMiddleware` = `200`, `BearerAuthMiddleware` = `100`). |
 | 8 | `phrame.config_schema` | `PhrameCms\Config\Contract\ConfigSchemaProviderInterface::SERVICE_TAG` | `PhrameCms\Config\Contract\ConfigSchemaProviderInterface` | `phramecms/config` | Registered in descending tag priority order; matched by `prefix()`. |
 | 9 | `phrame.cli_command` | `PhrameCms\Cli\CliApplication::COMMAND_TAG` | `PhrameCms\Cli\Contract\CommandInterface` | `phramecms/cli` | Registered into `CliApplication` in descending tag priority order. |
 | 10 | `phrame.mcp_resource_provider` | `PhrameCms\Mcp\Contract\McpResourceProviderInterface::SERVICE_TAG` | `PhrameCms\Mcp\Contract\McpResourceProviderInterface` | `phramecms/mcp` | Higher priority providers list resources first and win first-match in `resources/read` (`supports($uri)`). |
@@ -329,7 +329,7 @@ $builder->autowire(AcmeRouteProvider::class, [RouteProviderInterface::SERVICE_TA
 - **Constant**: `PhrameCms\Routing\HttpKernel::MIDDLEWARE_TAG`
 - **Interface**: `Psr\Http\Server\MiddlewareInterface`
 - **Package**: `phramecms/routing`
-- **Purpose**: Adds global PSR-15 middleware to `HttpKernel`. Use `$builder->tag(..., priority: ...)` to position middleware relative to built-in middleware (`AdminSecurityHeadersMiddleware` at `200`, `BearerAuthMiddleware` at `100`) or register opt-in `PhrameCms\Routing\Middleware\SecurityHeadersMiddleware` instances for public site prefixes.
+- **Purpose**: Adds global PSR-15 middleware to `HttpKernel`. Use `$builder->tag(..., priority: ...)` to position middleware relative to built-in middleware (`AdminSecurityHeadersMiddleware` at `200`, `CorsMiddleware` at `200`, `BearerAuthMiddleware` at `100`) or register opt-in `PhrameCms\Routing\Middleware\SecurityHeadersMiddleware` instances for public site prefixes.
 
 ```php
 use PhrameCms\Routing\HttpKernel;

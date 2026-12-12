@@ -160,7 +160,7 @@ Registered automatically by `App\AppModule` in skeleton projects.
 
 ### `site:install`
 
-Idempotently install database schemas for all registered `phrame.schema_installer` services, create the default `admin` RBAC role (`role_admin` with `['*']`), create/ensure the initial administrator account, and optionally issue an AI Agent Token.
+Idempotently install database schemas for all registered `phrame.schema_installer` services, initialize `config/modules.php` from `config/modules.php.example` when absent, create the default `admin` RBAC role (`role_admin` with `['*']`), create/ensure the initial administrator account, and optionally issue an AI Agent Token.
 
 ```bash
 ./bin/phrame site:install [options] [--json]
@@ -179,7 +179,7 @@ Idempotently install database schemas for all registered `phrame.schema_installe
 | `--agent-scopes` | Yes | `*` | Comma-separated permission scopes for the issued AI Agent Token. |
 | `--json` | No (flag) | `false` | Output installation summary as JSON. |
 
-- **JSON output**: Includes `ok`, `schemas_installed`, `schema_installers`, `tables_by_installer`, `admin_created`, `admin_user`, plus `generated_password` (when newly generated) and `agent_token` (when `--issue-agent-token` is passed; `plaintext_token` is displayed once).
+- **JSON output**: Includes `ok`, `schemas_installed`, `schema_installers`, `tables_by_installer`, `modules_config_created`, `admin_created`, `admin_user`, plus `generated_password` (when newly generated) and `agent_token` (when `--issue-agent-token` is passed; `plaintext_token` is displayed once).
 
 ### `schema:install`
 

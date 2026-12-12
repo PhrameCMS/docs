@@ -99,10 +99,11 @@ PhrameCMS enforces two distinct HTTP authentication boundaries:
 
 `UserModule` registers `PhrameCms\User\Http\BearerAuthMiddleware` globally on `HttpKernel` (priority `100`):
 
-- Strips any pre-existing `phrame.actor` request attribute before processing.
+- Strips any pre-existing `phrame.actor` and `phrame.anonymous` request attributes before processing.
 - Delegates routes tagged `meta: ['auth' => 'session']` (all authenticated `/admin/*` routes and any custom session routes built with `SessionRoute`) to `SessionAuthMiddleware`.
-- Allows unauthenticated requests **only** when a route is explicitly tagged `meta: ['public' => true]` (such as `GET /api/v1/openapi.json`, `/admin/login`, and `/admin/assets/{file}`) **and** no `Authorization` header was supplied.
-- Rejects all other unauthenticated, malformed, duplicate-header, expired, or revoked Bearer requests with `401 Unauthorized` (`application/problem+json` + `WWW-Authenticate: Bearer`).
+- Allows unauthenticated requests on routes tagged `meta: ['public' => true]` (such as `GET /api/v1/openapi.json`, `/admin/login`, and `/admin/assets/{file}`) **only** when no `Authorization` header was supplied.
+- On routes tagged `meta: ['optional_auth' => true]` (`GET /api/v1/content/{entity_type}/{bundle}` and `GET /api/v1/content/{entity_type}/{bundle}/{id}`), when no `Authorization` header was supplied, attaches `AuthenticatedActor::anonymous()` (`phrame.actor`) and `phrame.anonymous = true`; `RbacPolicyEnforcer` evaluates permissions strictly against `role_anonymous` (still deny-by-default `401` unless `entity.<type>.<bundle>.read_published` is explicitly granted, and strictly limited to published entities with `api_visible: false` fields and actor metadata redacted).
+- Rejects all other unauthenticated, malformed, duplicate-header, expired, or revoked Bearer requests with `401 Unauthorized` (`application/problem+json` + `WWW-Authenticate: Bearer`), with **no** silent downgrade to anonymous on invalid tokens.
 - Authenticated agent actors execute strictly with their token's `scopes` allowlist through `RbacPolicyEnforcer`.
 
 ### Session Authentication & Two-Tier CSRF Model

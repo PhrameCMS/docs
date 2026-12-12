@@ -86,7 +86,7 @@ Every transport — JSON:API (`api`), MCP (`mcp`), CLI (`cli`), and Admin UI (`a
 7. **Store Idempotent Result (`IdempotencyStoreInterface::put()`)**: Persists the `OperationResult` for live executions with an `idempotencyKey`.
 8. **Emit Audit Record (`AuditLoggerInterface::record()`)**: Writes an immutable `AuditRecord` capturing `actorId`, `actorType`, `onBehalfOf`, `sessionId`, `operation`, `target`, `dryRun`, `success`, `beforeHash`, `afterHash`, `correlationId`, and metadata.
 
-> **Security default in `Kernel`:** `Kernel::boot()` only binds the dev-only `AllowAllPolicyEnforcer` when `phramecms/user` is **not** installed (`!InstalledVersions::isInstalled('phramecms/user')`). Whenever `phramecms/user` is installed, `UserModule` binds the deny-by-default `RbacPolicyEnforcer` as `PolicyEnforcerInterface` and `DatabaseAuditLogger` as `AuditLoggerInterface`.
+> **Fail-closed security default in `Kernel`:** `Kernel::boot()` intentionally leaves `PolicyEnforcerInterface` unbound so authorization fails closed unless a module registers an implementation (`OperationBus` cannot execute without one). `UserModule` binds the deny-by-default `RbacPolicyEnforcer` as `PolicyEnforcerInterface` and `DatabaseAuditLogger` as `AuditLoggerInterface`. `AllowAllPolicyEnforcer` is strictly a dev/test-only opt-in helper and is never auto-bound by `Kernel::boot()`.
 
 ## Hexagonal Boundaries & PSR Standards
 
