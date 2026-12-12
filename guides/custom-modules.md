@@ -34,7 +34,7 @@ PhrameCMS separates **declarative content modeling** from **custom PHP behavior*
 - Defining or evolving content structures via `OperationBus` operations (`./bin/phrame op:run`, MCP `tools/call`, or `/admin/schema`):
   - `entity_type.create` — create or update an entity type (for example, `content` or `catalog`)
   - `bundle.create` — create or update a bundle with default workflow state and `label_template`
-  - `field_storage.create` — define reusable field storage using built-in types (`string`, `text`, `integer`, `float`, `boolean`, `datetime`, `json`, `slug`, `entity_reference`)
+  - `field_storage.create` — define reusable field storage using the 12 built-in types (`string`, `text`, `integer`, `float`, `boolean`, `datetime`, `json`, `slug`, `url`, `email`, `color`, `entity_reference`)
   - `field_instance.attach` — attach fields with labels, descriptions, `required`, `default_value`, `constraints`, and `api_visible`
 - Managing editorial workflows (`draft` → `in_review` → `published` → `archived`), RBAC roles/users, scoped AI agent tokens, Admin appearance (`admin.settings`), or Git-tracked configuration sync (`config/sync/`).
 - Every config-driven entity automatically gains JSON:API endpoints (`/api/v1/content/{entity_type}/{bundle}`), OpenAPI 3.1 schema definitions, MCP tools and resources, CLI access, and `/admin/content` CRUD forms with zero PHP code.
@@ -88,7 +88,7 @@ When `new PhrameCms\Core\Kernel($modules)` is constructed, `PhrameCms\Core\Modul
 
 `Kernel::boot()` then executes an idempotent two-phase lifecycle (re-entrant `boot()` calls throw `CoreException`; calling `boot()` again after completion is a safe no-op):
 
-1. **Register phase**: Core registers built-in services (`Kernel`, `ClockInterface`, `ListenerProviderInterface`, `EventDispatcherInterface`, `SchemaValidatorInterface`, `IdempotencyStoreInterface`, `AuditLoggerInterface`, `OperationRegistry`, `OperationBus`, plus a dev-only `AllowAllPolicyEnforcer` only when `phramecms/user` is not installed). Then `$module->register($builder)` runs for each module in topological order.
+1. **Register phase**: Core registers built-in services (`Kernel`, `ClockInterface`, `ListenerProviderInterface`, `EventDispatcherInterface`, `SchemaValidatorInterface`, `IdempotencyStoreInterface`, `AuditLoggerInterface`, `OperationRegistry`, `OperationBus`). `PolicyEnforcerInterface` is intentionally left unbound so authorization fails closed unless a module registers an implementation (`UserModule` binds `RbacPolicyEnforcer`; `AllowAllPolicyEnforcer` is strictly an explicit test/dev-only opt-in). Then `$module->register($builder)` runs for each module in topological order.
 2. **Build & Boot phase**: `$builder->build()` produces an immutable `PhrameCms\Core\Container\Container` (implementing `PhrameCms\Core\Contract\TaggedContainerInterface`), and `$module->boot($container)` runs for each module in topological order.
 
 Official module names for `dependencies()`:
@@ -260,10 +260,14 @@ Register custom HTTP routes by implementing `PhrameCms\Routing\Contract\RoutePro
    - Injects the authenticated `ActorInterface` into request attribute `BearerAuthMiddleware::ACTOR_ATTRIBUTE` (`'phrame.actor'`).
    - Returns `401 Unauthorized` (`application/problem+json`, `WWW-Authenticate: Bearer`) when the header is missing, duplicated, malformed, expired, or revoked.
    - Delegate domain reads and writes to `OperationBus` so RBAC, JSON Schema validation, idempotency, and audit logging apply uniformly.
-2. **Public Route** (`meta: ['public' => true]`):
+2. **Optional-Auth Public-Read Route** (`meta: ['optional_auth' => true]`):
+   - Used by `ApiRouteProvider` on `GET /api/v1/content/{entity_type}/{bundle}` and `GET /api/v1/content/{entity_type}/{bundle}/{id}`.
+   - When no `Authorization` header is present, `BearerAuthMiddleware` injects `AuthenticatedActor::anonymous()` into `BearerAuthMiddleware::ACTOR_ATTRIBUTE` (`'phrame.actor'`) and sets `BearerAuthMiddleware::ANONYMOUS_ATTRIBUTE` (`'phrame.anonymous'`) to `true`. `RbacPolicyEnforcer` evaluates the anonymous actor strictly against the `role_anonymous` role — remaining deny-by-default (`401`) unless `entity.<type>.<bundle>.read_published` is explicitly granted to `role_anonymous`.
+   - If an `Authorization` header *is* supplied, `BearerAuthMiddleware` strictly validates it and returns `401` on invalid, expired, or revoked tokens (never silently downgrading to anonymous).
+3. **Public Route** (`meta: ['public' => true]`):
    - Permits unauthenticated requests **only when no `Authorization` header is present**. If an `Authorization` header *is* supplied, `BearerAuthMiddleware` still authenticates it and rejects invalid tokens with `401`.
    - Reserve strictly for intentionally public endpoints (such as `/api/v1/openapi.json`, `/admin/login`, public site routes, or webhooks performing their own cryptographic verification). For public browser forms accepting `POST` submissions, attach opt-in `PhrameCms\Routing\Middleware\CsrfMiddleware` (see below).
-3. **Session-Authenticated Route (`SessionRoute` & `AdminRoute`)**:
+4. **Session-Authenticated Route (`SessionRoute` & `AdminRoute`)**:
    - Prefer the safe-by-construction route factories introduced in `v0.2.0` instead of hand-assembling `meta: ['auth' => 'session']` and `middlewares:`:
      - **`PhrameCms\Routing\SessionRoute`** (`SessionRoute::get()`, `SessionRoute::post()`, `SessionRoute::session()`): Always prepends your `$sessionAuthMiddlewareId` first in the route middleware stack (deduplicating if repeated), strips conflicting `public` / `optional_auth` flags, locks `meta['auth'] = 'session'`, and throws `InvalidArgumentException` if the middleware ID is blank. For non-admin session routes, pass `PhrameCms\User\Http\SessionAuthMiddleware::class` (registered as a singleton by `UserModule` when `phramecms/routing` is installed) or a custom `SessionAuthMiddleware` service ID with your own `$loginPath`, `$cookieName`, `$cookiePath`, or `$secureCookie`.
      - **`PhrameCms\Admin\Routing\AdminRoute`** (`AdminRoute::get()`, `AdminRoute::post()`, `AdminRoute::session()`): Thin Admin-default wrapper over `SessionRoute` that automatically binds `AdminModule::SESSION_AUTH_MIDDLEWARE_SERVICE` (`'phrame.admin.session_auth_middleware'`) and converts `InvalidArgumentException` into `AdminException`.
@@ -579,7 +583,7 @@ return [
   "type": "library",
   "require": {
     "php": "^8.5",
-    "phramecms/core": "^0.1"
+    "phramecms/core": "^0.2"
   },
   "autoload": {
     "psr-4": { "Acme\\Catalog\\": "src/" }

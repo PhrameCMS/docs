@@ -44,15 +44,16 @@ related:
 ### Cookbook Recipe (`cookbook/*.md`)
 ```yaml
 ---
-title: "Custom Field Type and Admin Widget"
+title: "Custom Field Type and Form Widget"
 slug: custom-field-type-and-widget
 category: content-modeling
 difficulty: intermediate # beginner | intermediate | advanced
 weight: 10
-summary: "Add a custom structured field type with a dedicated Admin UI widget."
+summary: "Add a custom structured field type with a shared phramecms/form widget."
 prerequisites: "PHP 8.5 and a working PhrameCMS skeleton project."
 packages_used:
   - phramecms/entity
+  - phramecms/form
   - phramecms/admin
 related:
   - guide/custom-modules

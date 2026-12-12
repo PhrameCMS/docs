@@ -15,7 +15,7 @@ Every state-changing and queryable domain capability in PhrameCMS is implemented
 
 ## Built-In `OperationBus` Operations
 
-PhrameCMS ships **39 built-in operations** across 4 official modules (`phramecms/config`, `phramecms/entity`, `phramecms/user`, `phramecms/proposal`).
+PhrameCMS ships **50 built-in operations** across 4 official modules (`phramecms/config`, `phramecms/entity`, `phramecms/user`, `phramecms/proposal`).
 
 > **Dynamic / Scoped Permissions**: Operations whose static `requiredPermissions` is empty (`[]`) enforce fine-grained target permissions inside `execute()` (for example, `config.<name>.read` or `entity.<type>.<bundle>.update`) and declare `discoveryPermissionPatterns` so `McpServer` (`tools/list`) still hides them from actors without matching scopes.
 
@@ -33,35 +33,46 @@ PhrameCMS ships **39 built-in operations** across 4 official modules (`phramecms
 | `config.snapshots` | `config_snapshots` | `config.read` | No | No | List immutable configuration snapshots ordered newest-first. |
 | `config.rollback` | `config_rollback` | `config.import` | Yes | Yes | Roll back active configuration to an immutable snapshot after recording a pre-rollback snapshot. |
 
-### Entity & Schema Operations (`phramecms/entity` — 13 operations)
+### Entity & Schema Operations (`phramecms/entity` — 20 operations)
 
 | Operation Name | MCP Tool Name | Required Permission(s) | Mutates State | Supports Dry Run | Description |
 | :--- | :--- | :--- | :-: | :-: | :--- |
 | `entity.schema` | `entity_schema` | `schema.read` | No | No | Compile and return JSON Schema(s) for all entity bundles, an entity type, or a single bundle. |
 | `entity_type.create` | `entity_type_create` | `schema.modify` | Yes | Yes | Create or update an entity type definition. |
+| `entity_type.delete` | `entity_type_delete` | `schema.modify` | Yes | Yes | Delete an empty entity type definition after verifying zero bundles, zero field storages, and zero incoming `entity_reference` targets remain. |
 | `bundle.create` | `bundle_create` | `schema.modify` | Yes | Yes | Create or update an entity bundle definition. |
+| `bundle.delete` | `bundle_delete` | `schema.modify` | Yes | Yes | Delete an empty entity bundle after verifying zero entities, zero attached field instances, and zero incoming `entity_reference` constraints target it. |
 | `field_storage.create` | `field_storage_create` | `schema.modify` | Yes | Yes | Create or update a reusable field storage definition on an entity type. |
+| `field_storage.delete` | `field_storage_delete` | `schema.modify` | Yes | Yes | Delete an unused field storage definition after verifying zero field instances remain attached. |
 | `field_instance.attach` | `field_instance_attach` | `schema.modify` | Yes | Yes | Attach or update an existing field storage on an entity bundle. |
-| `entity.create` | `entity_create` | `entity.<type>.<bundle>.create` (+ `.publish` if initial state is `published`) | Yes | Yes | Create a new revisioned entity with bundle-scoped RBAC and JSON Schema validation. |
-| `entity.get` | `entity_get` | `entity.<type>.<bundle>.read` (dynamic) | No | No | Fetch a single entity by ID. |
-| `entity.list` | `entity_list` | `entity.<type>.<bundle>.read` (dynamic) | No | No | List entities for an entity type and bundle with optional workflow state, field filters, sorting, and pagination. |
+| `field_instance.detach` | `field_instance_detach` | `schema.modify` | Yes | Yes | Detach a field instance from a bundle and recompile the active bundle schema while preserving immutable historical entity revisions. |
+| `schema.apply` | `schema_apply` | `schema.modify` | Yes | Yes | Atomically create or update multiple entity types, bundles, field storages, and field instances in one additive batch with a single rollback snapshot. |
+| `entity.create` | `entity_create` | `entity.<type>.<bundle>.create` (+ `.publish` if initial state is `published`) (dynamic) | Yes | Yes | Create a new revisioned entity with bundle-scoped RBAC and JSON Schema validation. |
+| `entity.batch_create` | `entity_batch_create` | `entity.<type>.<bundle>.create` (+ `.publish` if any item targets `published`) (dynamic) | Yes | Yes | Atomically create between 1 and 100 entities of a single bundle in one transaction with intra-batch uniqueness checks and deferred post-commit events. |
+| `entity.upsert` | `entity_upsert` | `entity.<type>.<bundle>.create` or `.update` (+ `.publish` if targeting `published`) (dynamic) | Yes | Yes | Create or idempotently update an entity matched by explicit `id` or a unique bundle field (`match_by`). |
+| `entity.get` | `entity_get` | `entity.<type>.<bundle>.read` or `entity.<type>.<bundle>.read_published` (published-only) (dynamic) | No | No | Fetch a single entity by ID. |
+| `entity.list` | `entity_list` | `entity.<type>.<bundle>.read` or `entity.<type>.<bundle>.read_published` (published-only) (dynamic) | No | No | List entities for an entity type and bundle with optional workflow state, field filters, sorting, and pagination. |
 | `entity.update` | `entity_update` | `entity.<type>.<bundle>.update` (dynamic) | Yes | Yes | Update an entity by appending an immutable revision. |
 | `entity.delete` | `entity_delete` | `entity.<type>.<bundle>.delete` (dynamic) | Yes | Yes | Delete an entity and its revision history with referential integrity checks. |
 | `entity.transition` | `entity_transition` | `entity.<type>.<bundle>.publish` (when targeting `published`) or `.update` (dynamic) | Yes | Yes | Transition an entity workflow state by appending an immutable revision. |
 | `entity.revisions` | `entity_revisions` | `entity.<type>.<bundle>.read` (dynamic) | No | No | Return immutable revision history for an entity ordered newest-first. |
 | `entity.references` | `entity_references` | `entity.<type>.<bundle>.read` (dynamic) | No | No | List entities that reference a target entity via `entity_reference` fields. |
 
-### User, RBAC, Agent Token & Audit Operations (`phramecms/user` — 11 operations)
+### User, RBAC, Agent Token & Audit Operations (`phramecms/user` — 15 operations)
 
 | Operation Name | MCP Tool Name | Required Permission(s) | Mutates State | Supports Dry Run | Description |
 | :--- | :--- | :--- | :-: | :-: | :--- |
 | `auth.whoami` | `auth_whoami` | *(any authenticated actor)* | No | No | Return the currently authenticated actor identity, type, scopes, roles, and effective permissions. |
 | `user.list` | `user_list` | `user.read` | No | No | List user accounts with pagination. |
 | `user.create` | `user_create` | `user.write` | Yes | Yes | Create a new user account. |
+| `user.update` | `user_update` | `user.write` | Yes | Yes | Update an existing user account's email and/or active status with lockout protection. |
 | `user.assign_role` | `user_assign_role` | `user.admin` | Yes | Yes | Assign an RBAC role to an existing user. |
+| `user.revoke_role` | `user_revoke_role` | `user.admin` | Yes | Yes | Revoke an assigned RBAC role from an existing user with last-admin lockout protection. |
 | `user.set_password` | `user_set_password` | `user.write` | Yes | Yes | Set or reset a user account password (Argon2id, min 8 chars) and optionally revoke active sessions. |
 | `role.list` | `role_list` | `role.read` | No | No | List RBAC roles with pagination. |
 | `role.create` | `role_create` | `role.admin` | Yes | Yes | Create a new RBAC role. |
+| `role.update` | `role_update` | `role.admin` | Yes | Yes | Update an existing RBAC role's label and/or permissions with lockout protection. |
+| `role.delete` | `role_delete` | `role.admin` | Yes | Yes | Delete an unassigned RBAC role with assignment and admin lockout safety checks. |
 | `agent_token.list` | `agent_token_list` | `agent_token.read` | No | No | List issued AI agent tokens (metadata only; never hashes or secrets). |
 | `agent_token.create` | `agent_token_create` | `agent_token.write` | Yes | Yes | Issue a scoped AI agent bearer token (`plaintext_token` returned once on live execution). |
 | `agent_token.revoke` | `agent_token_revoke` | `agent_token.write` | Yes | Yes | Revoke an existing AI agent bearer token. |

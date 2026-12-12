@@ -38,7 +38,7 @@ The starter project gives you thin, production-safe entrypoints backed by `phram
 - `bin/phrame` — Structured CLI binary supporting `--json`
 - `bin/phrame-mcp` — Deny-by-default authenticated Stdio MCP server
 - `bin/dev` and `docker-dev/` — Optional local-development Docker Compose stack (`nginx` + `php:8.5-fpm-alpine`), safe to remove if unused
-- `config/modules.php` — Declarative project-local module registry
+- `config/modules.php.example` — Template copied to `config/modules.php` (declarative project-local module registry) by `./bin/phrame site:install` when absent
 - `config/sync/` — Git-tracked canonical JSON configuration sync directory
 
 ## 2. Boot Your Local Runtime
@@ -108,7 +108,7 @@ Run `./bin/phrame site:install` (`App\Command\SiteInstallCommand`) to install al
 | `--issue-agent-token` | `false` | Issue a scoped AI Agent Token attributed `on_behalf_of` the admin user |
 | `--agent-name=<name>` | `local-dev-agent` | Display name for the issued AI Agent Token |
 | `--agent-scopes=<csv>` | `*` | Comma-separated permission scopes for the issued AI Agent Token |
-| `--json` | `false` | Emit structured JSON output including `schemas_installed`, `admin_user`, `generated_password`, and `agent_token` |
+| `--json` | `false` | Emit structured JSON output including `schemas_installed`, `modules_config_created`, `admin_user`, `generated_password`, and `agent_token` |
 
 `site:install` is idempotent: re-running it never overwrites an existing administrator password, while still installing any newly registered module schemas and issuing a fresh token when `--issue-agent-token` is passed. Record the generated admin password and `plaintext_token` shown once in the output.
 
@@ -155,7 +155,7 @@ curl -fsS http://127.0.0.1:8080/api/v1/openapi.json | head -c 400
 
 ### Authenticated Content Collection Request
 
-All `/api/v1/content/*`, `/api/v1/config/*`, and `/api/v1/schema/*` routes require a Bearer AI Agent Token via `BearerAuthMiddleware` (deny-by-default).
+All `/api/v1/config/*`, `/api/v1/schema/*`, and content write/revision routes require a Bearer AI Agent Token via `BearerAuthMiddleware` (deny-by-default). Content read endpoints (`GET /api/v1/content/{entity_type}/{bundle}` and `GET /api/v1/content/{entity_type}/{bundle}/{id}`) are registered with `meta: ['optional_auth' => true]`, which attaches `AuthenticatedActor::anonymous()` when no `Authorization` header is present — remaining deny-by-default (`401`) unless `entity.<type>.<bundle>.read_published` is explicitly granted on `role_anonymous` (see [Users, RBAC, and AI Agent Tokens](users-rbac-tokens.md#anonymous-public-reads-role_anonymous--optional_auth)).
 
 Query the `content` / `article` collection over JSON:API (`application/vnd.api+json`):
 

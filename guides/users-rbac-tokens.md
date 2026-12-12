@@ -22,11 +22,15 @@ related:
 
 | Actor Type | How Permissions Are Resolved | Notes |
 | :--- | :--- | :--- |
-| `ActorType::Human` | Union of permissions from all assigned `Role` entities plus any explicit `scopes()` on the actor | Inactive users (`active: false`) are always denied immediately. |
+| `ActorType::Human` | Union of permissions from all assigned `Role` entities plus any explicit `scopes()` on the actor | Inactive users (`active: false`) are always denied immediately. **Anonymous exception**: `AuthenticatedActor::anonymous()` (`id: 'anonymous'`) resolves permissions strictly from the `role_anonymous` role (`AuthenticatedActor::ANONYMOUS_ROLE_ID`) and never queries `UserRepositoryInterface`. |
 | `ActorType::Agent` | **Strictly bound to the token's explicit `scopes()` allowlist** | **Never inherits human role permissions**, even when `on_behalf_of` points to an administrator with `*`. |
 | `ActorType::System` | Permitted **only** when `$context['internal_system'] === true` (`RbacPolicyEnforcer::INTERNAL_SYSTEM_CONTEXT_KEY`) | Denied for all external callers. |
 
 This separation is a core AI safety invariant: attributing an AI Agent Token to a human administrator via `on_behalf_of` gives full accountability in the audit log without ever leaking the human's broad role permissions to the agent. Always scope tokens to the smallest subset of permissions the agent's task requires (and never broader than the supervising human's authority).
+
+### Anonymous Public Reads (`role_anonymous` & `optional_auth`)
+
+`GET /api/v1/content/{entity_type}/{bundle}` and `GET /api/v1/content/{entity_type}/{bundle}/{id}` are registered with `meta: ['optional_auth' => true]`. When a request arrives without an `Authorization` header, `BearerAuthMiddleware` attaches `AuthenticatedActor::anonymous()` and `phrame.anonymous = true`. Because `role_anonymous` is not pre-seeded (and resolves to zero permissions when absent or empty), anonymous reads remain **deny-by-default (`401 Unauthorized`)** until an administrator explicitly creates or updates `role_anonymous` with `entity.<type>.<bundle>.read_published`. Even when granted, anonymous reads are restricted strictly to `published` entities with `api_visible: false` fields and actor metadata (`createdBy`/`updatedBy`) redacted.
 
 ## Granular Permission Syntax
 
@@ -41,7 +45,7 @@ This separation is a core AI safety invariant: attributing an AI Agent Token to 
 
 | Area | Permissions |
 | :--- | :--- |
-| Content entities | `entity.<type>.<bundle>.read`, `entity.<type>.<bundle>.create`, `entity.<type>.<bundle>.update`, `entity.<type>.<bundle>.delete`, `entity.<type>.<bundle>.publish` |
+| Content entities | `entity.<type>.<bundle>.read`, `entity.<type>.<bundle>.read_published` (published-only on `entity.get`/`entity.list`), `entity.<type>.<bundle>.create`, `entity.<type>.<bundle>.update`, `entity.<type>.<bundle>.delete`, `entity.<type>.<bundle>.publish` |
 | Content schemas | `schema.read`, `schema.modify` |
 | Configuration | `config.read`, `config.write`, `config.<name>.read`, `config.<name>.write`, `config.export`, `config.import` |
 | Users, roles & tokens | `user.read`, `user.write`, `user.admin`, `role.read`, `role.admin`, `agent_token.read`, `agent_token.write` |
@@ -52,7 +56,7 @@ This separation is a core AI safety invariant: attributing an AI Agent Token to 
 
 ## Managing Users and Roles
 
-Users and roles can be managed in `/admin/users` and `/admin/roles`, or via `OperationBus` operations (`user.list`, `user.create`, `user.assign_role`, `role.list`, `role.create`):
+Users and roles can be managed in `/admin/users` and `/admin/roles`, or via `OperationBus` operations (`user.list`, `user.create`, `user.update`, `user.assign_role`, `user.revoke_role`, `user.set_password`, `role.list`, `role.create`, `role.update`, `role.delete`):
 
 ```bash
 # Create an editor role with content-only permissions
