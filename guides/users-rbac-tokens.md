@@ -30,7 +30,7 @@ This separation is a core AI safety invariant: attributing an AI Agent Token to 
 
 ### Anonymous Public Reads (`role_anonymous` & `optional_auth`)
 
-`GET /api/v1/content/{entity_type}/{bundle}` and `GET /api/v1/content/{entity_type}/{bundle}/{id}` are registered with `meta: ['optional_auth' => true]`. When a request arrives without an `Authorization` header, `BearerAuthMiddleware` attaches `AuthenticatedActor::anonymous()` and `phrame.anonymous = true`. Because `role_anonymous` ships with zero permissions by default, anonymous reads remain **deny-by-default (`401 Unauthorized`)** until an administrator explicitly grants `entity.<type>.<bundle>.read_published` on `role_anonymous`. Even when granted, anonymous reads are restricted strictly to `published` entities with `api_visible: false` fields and actor metadata (`createdBy`/`updatedBy`) redacted.
+`GET /api/v1/content/{entity_type}/{bundle}` and `GET /api/v1/content/{entity_type}/{bundle}/{id}` are registered with `meta: ['optional_auth' => true]`. When a request arrives without an `Authorization` header, `BearerAuthMiddleware` attaches `AuthenticatedActor::anonymous()` and `phrame.anonymous = true`. Because `role_anonymous` is not pre-seeded (and resolves to zero permissions when absent or empty), anonymous reads remain **deny-by-default (`401 Unauthorized`)** until an administrator explicitly creates or updates `role_anonymous` with `entity.<type>.<bundle>.read_published`. Even when granted, anonymous reads are restricted strictly to `published` entities with `api_visible: false` fields and actor metadata (`createdBy`/`updatedBy`) redacted.
 
 ## Granular Permission Syntax
 
