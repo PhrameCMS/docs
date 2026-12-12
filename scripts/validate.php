@@ -8,9 +8,10 @@ declare(strict_types=1);
  *
  * Validates:
  *   1. YAML frontmatter in guides/, cookbook/, and reference/ against schema/frontmatter.schema.json
- *   2. Unique URL-safe slugs per bundle
- *   3. All `related` references resolve to existing documents
- *   4. All relative Markdown links resolve to existing files inside the docs root
+ *   2. Non-whitespace Markdown body content
+ *   3. Unique URL-safe slugs per bundle
+ *   4. All `related` references resolve to existing documents
+ *   5. All relative Markdown links resolve to existing files inside the docs root
  *
  * Usage:
  *   php scripts/validate.php [--root=<dir>] [--schema=<path>]
@@ -66,13 +67,29 @@ final class DocsValidator
             ];
         }
 
+        $rootPrefix = rtrim($realRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
         $errors = [];
         $documents = [];
         $slugsByBundle = [];
 
         foreach ($this->bundleDirs as $dirName => $bundle) {
             $bundleDir = $realRoot . DIRECTORY_SEPARATOR . $dirName;
-            if (!is_dir($bundleDir)) {
+            if (!file_exists($bundleDir) && !is_link($bundleDir)) {
+                continue;
+            }
+
+            $realBundleDir = realpath($bundleDir);
+            if ($realBundleDir === false) {
+                $errors[] = sprintf('%s:path: Directory cannot be resolved (broken symlink or unreadable entry).', $dirName);
+                continue;
+            }
+
+            if ($realBundleDir !== $realRoot && !str_starts_with($realBundleDir, $rootPrefix)) {
+                $errors[] = sprintf('%s:path: Symlink target escapes repository root.', $dirName);
+                continue;
+            }
+
+            if (!is_dir($realBundleDir)) {
                 continue;
             }
 
@@ -82,10 +99,9 @@ final class DocsValidator
                 continue;
             }
 
-            $files = $this->collectMarkdownFiles($bundleDir);
+            $files = $this->collectMarkdownFiles($realBundleDir, $realRoot, $dirName, $errors);
             foreach ($files as $absPath) {
-                $relPath = ltrim(str_replace($realRoot, '', $absPath), DIRECTORY_SEPARATOR);
-                $relPath = str_replace(DIRECTORY_SEPARATOR, '/', $relPath);
+                $relPath = $this->relativePathFromRoot($absPath, $realRoot);
 
                 $raw = file_get_contents($absPath);
                 if ($raw === false) {
@@ -112,6 +128,10 @@ final class DocsValidator
                 $schemaErrors = $this->validateObjectAgainstSchema($data, $bundleSchema, $relPath);
                 foreach ($schemaErrors as $schemaError) {
                     $errors[] = $schemaError;
+                }
+
+                if (trim($parsed['body']) === '') {
+                    $errors[] = sprintf('%s:body: Markdown body must contain at least 1 non-whitespace character.', $relPath);
                 }
 
                 $slug = isset($data['slug']) && is_string($data['slug']) ? $data['slug'] : null;
@@ -176,33 +196,91 @@ final class DocsValidator
     }
 
     /**
+     * @param list<string> $errors
+     *
      * @return list<string>
      */
-    private function collectMarkdownFiles(string $dir): array
-    {
+    private function collectMarkdownFiles(
+        string $dir,
+        string $realRoot,
+        string $relativePrefix,
+        array &$errors,
+    ): array {
+        $rootPrefix = rtrim($realRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
         $files = [];
-        $iterator = new RecursiveIteratorIterator(
-            new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS),
-        );
+        /** @var array<string, true> $visitedDirs */
+        $visitedDirs = [$dir => true];
 
-        foreach ($iterator as $file) {
-            if (!$file instanceof SplFileInfo || !$file->isFile()) {
-                continue;
-            }
-
-            if (strtolower($file->getExtension()) !== 'md') {
-                continue;
-            }
-
-            $realPath = $file->getRealPath();
-            if ($realPath !== false) {
-                $files[] = $realPath;
-            }
-        }
-
+        $this->scanDirectory($dir, $rootPrefix, $relativePrefix, $visitedDirs, $files, $errors);
         sort($files);
 
         return $files;
+    }
+
+    /**
+     * @param array<string, true> $visitedDirs
+     * @param list<string> $files
+     * @param list<string> $errors
+     */
+    private function scanDirectory(
+        string $dirPath,
+        string $rootPrefix,
+        string $relativePrefix,
+        array &$visitedDirs,
+        array &$files,
+        array &$errors,
+    ): void {
+        $entries = scandir($dirPath);
+        if ($entries === false) {
+            $errors[] = sprintf('%s:path: Unable to scan directory.', $relativePrefix);
+
+            return;
+        }
+
+        foreach ($entries as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+
+            $entryPath = $dirPath . DIRECTORY_SEPARATOR . $entry;
+            $relativePath = $relativePrefix . '/' . $entry;
+            $resolved = realpath($entryPath);
+
+            if ($resolved === false) {
+                $errors[] = sprintf('%s:path: Path cannot be resolved (broken symlink or unreadable entry).', $relativePath);
+                continue;
+            }
+
+            if (!str_starts_with($resolved, $rootPrefix)) {
+                $errors[] = sprintf('%s:path: Symlink target escapes repository root.', $relativePath);
+                continue;
+            }
+
+            if (is_dir($resolved)) {
+                if (isset($visitedDirs[$resolved])) {
+                    $errors[] = sprintf('%s:path: Detected symlink directory cycle.', $relativePath);
+                    continue;
+                }
+
+                $visitedDirs[$resolved] = true;
+                $this->scanDirectory($resolved, $rootPrefix, $relativePath, $visitedDirs, $files, $errors);
+                continue;
+            }
+
+            if (is_file($resolved) && strtolower(pathinfo($entry, PATHINFO_EXTENSION)) === 'md') {
+                $files[] = $resolved;
+            }
+        }
+    }
+
+    private function relativePathFromRoot(string $absPath, string $realRoot): string
+    {
+        $rootPrefix = rtrim($realRoot, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        $relPath = str_starts_with($absPath, $rootPrefix)
+            ? substr($absPath, strlen($rootPrefix))
+            : ltrim($absPath, DIRECTORY_SEPARATOR);
+
+        return str_replace(DIRECTORY_SEPARATOR, '/', $relPath);
     }
 
     /**
@@ -215,7 +293,15 @@ final class DocsValidator
             $normalized = substr($normalized, 3);
         }
 
-        if (!preg_match('/\A---\n(.*?)\n---(?:\n|\z)(.*)\z/s', $normalized, $matches)) {
+        if (preg_match('/\A---[ \t]*\n---[ \t]*(?:\n|\z)(.*)\z/s', $normalized, $emptyMatch) === 1) {
+            return [
+                'frontmatter' => '',
+                'body' => $emptyMatch[1],
+                'error' => null,
+            ];
+        }
+
+        if (preg_match('/\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\z)(.*)\z/s', $normalized, $matches) !== 1) {
             return [
                 'frontmatter' => '',
                 'body' => '',
@@ -237,15 +323,22 @@ final class DocsValidator
      */
     private function parseYamlMapping(string $yaml): array
     {
-        $lines = explode("\n", $yaml);
+        $lines = $yaml === '' ? [] : explode("\n", $yaml);
         $data = [];
         $errors = [];
+        /** @var array<string, true> $pendingEmptyKeys */
+        $pendingEmptyKeys = [];
         $currentListKey = null;
 
         foreach ($lines as $index => $rawLine) {
             $lineNo = $index + 1;
 
             if (trim($rawLine) === '' || preg_match('/^\s*#/', $rawLine) === 1) {
+                continue;
+            }
+
+            if (preg_match('/^\s*-\s*$/', $rawLine) === 1) {
+                $errors[] = sprintf('Line %d: Empty list item is not allowed.', $lineNo);
                 continue;
             }
 
@@ -256,6 +349,7 @@ final class DocsValidator
                 }
 
                 $parsedValue = $this->parseScalar(trim($itemMatch[1]), $lineNo, $errors);
+                unset($pendingEmptyKeys[$currentListKey]);
                 if (!is_array($data[$currentListKey])) {
                     $data[$currentListKey] = [];
                 }
@@ -283,18 +377,34 @@ final class DocsValidator
 
             if ($rawValue === '' || str_starts_with($rawValue, '#')) {
                 $data[$key] = [];
+                $pendingEmptyKeys[$key] = true;
                 $currentListKey = $key;
                 continue;
             }
 
             $currentListKey = null;
 
-            if (str_starts_with($rawValue, '[') && str_ends_with($rawValue, ']')) {
-                $data[$key] = $this->parseFlowArray($rawValue, $lineNo, $errors);
+            if (str_starts_with($rawValue, '[')) {
+                $strippedFlow = $this->stripTrailingCommentOutsideQuotes($rawValue);
+                if (!str_ends_with($strippedFlow, ']')) {
+                    $errors[] = sprintf('Line %d: Unterminated flow array.', $lineNo);
+                    continue;
+                }
+
+                $data[$key] = $this->parseFlowArray($strippedFlow, $lineNo, $errors);
+                continue;
+            }
+
+            if (str_starts_with($rawValue, '{')) {
+                $errors[] = sprintf('Line %d: Inline flow mappings are not supported in frontmatter.', $lineNo);
                 continue;
             }
 
             $data[$key] = $this->parseScalar($rawValue, $lineNo, $errors);
+        }
+
+        foreach (array_keys($pendingEmptyKeys) as $emptyKey) {
+            $data[$emptyKey] = null;
         }
 
         return [
@@ -338,6 +448,11 @@ final class DocsValidator
             if ($inQuote !== null) {
                 $buffer .= $ch;
                 if ($ch === $inQuote) {
+                    if ($inQuote === "'" && ($i + 1) < $length && $inner[$i + 1] === "'") {
+                        $buffer .= "'";
+                        $i++;
+                        continue;
+                    }
                     $inQuote = null;
                 }
                 continue;
@@ -350,7 +465,12 @@ final class DocsValidator
             }
 
             if ($ch === ',') {
-                $items[] = $this->parseScalar(trim($buffer), $lineNo, $errors);
+                $trimmedBuffer = trim($buffer);
+                if ($trimmedBuffer === '') {
+                    $errors[] = sprintf('Line %d: Empty item in flow array.', $lineNo);
+                } else {
+                    $items[] = $this->parseScalar($trimmedBuffer, $lineNo, $errors);
+                }
                 $buffer = '';
                 continue;
             }
@@ -364,8 +484,9 @@ final class DocsValidator
             return $items;
         }
 
-        if (trim($buffer) !== '') {
-            $items[] = $this->parseScalar(trim($buffer), $lineNo, $errors);
+        $trimmedBuffer = trim($buffer);
+        if ($trimmedBuffer !== '') {
+            $items[] = $this->parseScalar($trimmedBuffer, $lineNo, $errors);
         }
 
         return $items;
@@ -382,18 +503,7 @@ final class DocsValidator
 
         $first = $raw[0];
         if ($first === '"' || $first === "'") {
-            if (strlen($raw) < 2 || $raw[strlen($raw) - 1] !== $first) {
-                $errors[] = sprintf('Line %d: Unterminated quoted string %s.', $lineNo, $raw);
-
-                return $raw;
-            }
-
-            $inner = substr($raw, 1, -1);
-            if ($first === '"') {
-                return stripcslashes($inner);
-            }
-
-            return str_replace("''", "'", $inner);
+            return $this->parseQuotedString($raw, $first, $lineNo, $errors);
         }
 
         // Strip trailing inline comment preceded by whitespace
@@ -419,6 +529,228 @@ final class DocsValidator
         }
 
         return $raw;
+    }
+
+    /**
+     * @param list<string> $errors
+     */
+    private function parseQuotedString(string $raw, string $quote, int $lineNo, array &$errors): string
+    {
+        $length = strlen($raw);
+        $closingIndex = null;
+
+        if ($quote === '"') {
+            $escaped = false;
+            for ($i = 1; $i < $length; $i++) {
+                $ch = $raw[$i];
+                if ($escaped) {
+                    $escaped = false;
+                    continue;
+                }
+                if ($ch === '\\') {
+                    $escaped = true;
+                    continue;
+                }
+                if ($ch === '"') {
+                    $closingIndex = $i;
+                    break;
+                }
+            }
+        } else {
+            for ($i = 1; $i < $length; $i++) {
+                if ($raw[$i] === "'") {
+                    if (($i + 1) < $length && $raw[$i + 1] === "'") {
+                        $i++;
+                        continue;
+                    }
+                    $closingIndex = $i;
+                    break;
+                }
+            }
+        }
+
+        if ($closingIndex === null) {
+            $errors[] = sprintf('Line %d: Unterminated quoted string %s.', $lineNo, $raw);
+
+            return $raw;
+        }
+
+        $trailing = substr($raw, $closingIndex + 1);
+        if ($trailing !== '' && preg_match('/^\s*(?:#.*)?$/', $trailing) !== 1) {
+            $errors[] = sprintf('Line %d: Unexpected trailing content after quoted string.', $lineNo);
+
+            return $raw;
+        }
+
+        $inner = substr($raw, 1, $closingIndex - 1);
+        if ($quote === '"') {
+            return $this->unescapeYamlDoubleQuoted($inner, $lineNo, $errors);
+        }
+
+        return str_replace("''", "'", $inner);
+    }
+
+    /**
+     * Unescapes YAML 1.2 double-quoted escape sequences including `\xXX`,
+     * `\uXXXX` (with UTF-16 surrogate pair decoding), and `\UXXXXXXXX`.
+     *
+     * @param list<string> $errors
+     */
+    private function unescapeYamlDoubleQuoted(string $inner, int $lineNo, array &$errors): string
+    {
+        $length = strlen($inner);
+        $result = '';
+
+        for ($i = 0; $i < $length; $i++) {
+            $ch = $inner[$i];
+            if ($ch !== '\\') {
+                $result .= $ch;
+                continue;
+            }
+
+            if ($i + 1 >= $length) {
+                $errors[] = sprintf('Line %d: Trailing backslash in double-quoted string.', $lineNo);
+                break;
+            }
+
+            $next = $inner[++$i];
+            $simple = match ($next) {
+                '0' => "\0",
+                'a' => "\x07",
+                'b' => "\x08",
+                't', "\t" => "\t",
+                'n' => "\n",
+                'v' => "\x0B",
+                'f' => "\x0C",
+                'r' => "\r",
+                'e' => "\x1B",
+                ' ' => ' ',
+                '"' => '"',
+                '/' => '/',
+                '\\' => '\\',
+                'N' => "\u{0085}",
+                '_' => "\u{00A0}",
+                'L' => "\u{2028}",
+                'P' => "\u{2029}",
+                default => null,
+            };
+
+            if ($simple !== null) {
+                $result .= $simple;
+                continue;
+            }
+
+            if ($next === 'x' || $next === 'u' || $next === 'U') {
+                $hexLen = match ($next) {
+                    'x' => 2,
+                    'u' => 4,
+                    'U' => 8,
+                };
+                $hex = substr($inner, $i + 1, $hexLen);
+                if (strlen($hex) !== $hexLen || preg_match('/\A[0-9a-fA-F]+\z/', $hex) !== 1) {
+                    $errors[] = sprintf('Line %d: Invalid \\%s escape sequence in double-quoted string.', $lineNo, $next);
+                    continue;
+                }
+
+                $codePoint = (int) hexdec($hex);
+                $i += $hexLen;
+
+                // Decode UTF-16 surrogate pairs when two \uXXXX escapes form a supplementary character.
+                if ($next === 'u' && $codePoint >= 0xD800 && $codePoint <= 0xDBFF) {
+                    $pair = substr($inner, $i + 1, 6);
+                    if (
+                        strlen($pair) === 6
+                        && str_starts_with($pair, '\\u')
+                        && preg_match('/\A[0-9a-fA-F]{4}\z/', substr($pair, 2)) === 1
+                    ) {
+                        $low = (int) hexdec(substr($pair, 2));
+                        if ($low >= 0xDC00 && $low <= 0xDFFF) {
+                            $codePoint = 0x10000 + (($codePoint - 0xD800) << 10) + ($low - 0xDC00);
+                            $i += 6;
+                        }
+                    }
+                }
+
+                $encoded = $this->encodeUnicodeCodePoint($codePoint);
+                if ($encoded === null) {
+                    $errors[] = sprintf('Line %d: Invalid Unicode code point in \\%s escape sequence.', $lineNo, $next);
+                    continue;
+                }
+
+                $result .= $encoded;
+                continue;
+            }
+
+            $errors[] = sprintf('Line %d: Unsupported escape sequence "\\%s" in double-quoted string.', $lineNo, $next);
+            $result .= '\\' . $next;
+        }
+
+        return $result;
+    }
+
+    private function encodeUnicodeCodePoint(int $codePoint): ?string
+    {
+        if ($codePoint < 0 || $codePoint > 0x10FFFF || ($codePoint >= 0xD800 && $codePoint <= 0xDFFF)) {
+            return null;
+        }
+
+        if ($codePoint <= 0x7F) {
+            return chr($codePoint);
+        }
+
+        if ($codePoint <= 0x7FF) {
+            return chr(0xC0 | ($codePoint >> 6))
+                . chr(0x80 | ($codePoint & 0x3F));
+        }
+
+        if ($codePoint <= 0xFFFF) {
+            return chr(0xE0 | ($codePoint >> 12))
+                . chr(0x80 | (($codePoint >> 6) & 0x3F))
+                . chr(0x80 | ($codePoint & 0x3F));
+        }
+
+        return chr(0xF0 | ($codePoint >> 18))
+            . chr(0x80 | (($codePoint >> 12) & 0x3F))
+            . chr(0x80 | (($codePoint >> 6) & 0x3F))
+            . chr(0x80 | ($codePoint & 0x3F));
+    }
+
+    private function stripTrailingCommentOutsideQuotes(string $raw): string
+    {
+        $inQuote = null;
+        $escaped = false;
+        $length = strlen($raw);
+
+        for ($i = 0; $i < $length; $i++) {
+            $ch = $raw[$i];
+            if ($escaped) {
+                $escaped = false;
+                continue;
+            }
+            if ($inQuote === '"' && $ch === '\\') {
+                $escaped = true;
+                continue;
+            }
+            if ($inQuote !== null) {
+                if ($ch === $inQuote) {
+                    if ($inQuote === "'" && ($i + 1) < $length && $raw[$i + 1] === "'") {
+                        $i++;
+                        continue;
+                    }
+                    $inQuote = null;
+                }
+                continue;
+            }
+            if ($ch === '"' || $ch === "'") {
+                $inQuote = $ch;
+                continue;
+            }
+            if ($ch === '#' && $i > 0 && ctype_space($raw[$i - 1])) {
+                return rtrim(substr($raw, 0, $i));
+            }
+        }
+
+        return rtrim($raw);
     }
 
     /**
@@ -479,12 +811,24 @@ final class DocsValidator
                 return [sprintf('%s: Expected string, got %s.', $context, get_debug_type($value))];
             }
 
-            if (isset($schema['minLength']) && is_int($schema['minLength']) && strlen(trim($value)) < $schema['minLength']) {
+            if (isset($schema['minLength']) && is_int($schema['minLength']) && mb_strlen(trim($value), 'UTF-8') < $schema['minLength']) {
                 $errors[] = sprintf('%s: String must be at least %d non-whitespace character(s).', $context, $schema['minLength']);
             }
 
+            if (isset($schema['maxLength']) && is_int($schema['maxLength'])) {
+                $charLength = mb_strlen($value, 'UTF-8');
+                if ($charLength > $schema['maxLength']) {
+                    $errors[] = sprintf(
+                        '%s: String length %d exceeds maximum length of %d character(s).',
+                        $context,
+                        $charLength,
+                        $schema['maxLength'],
+                    );
+                }
+            }
+
             if (isset($schema['pattern']) && is_string($schema['pattern'])) {
-                $regex = '/' . str_replace('/', '\/', $schema['pattern']) . '/';
+                $regex = '/' . str_replace('/', '\/', $schema['pattern']) . '/uD';
                 if (preg_match($regex, $value) !== 1) {
                     $errors[] = sprintf('%s: Value "%s" does not match pattern "%s".', $context, $value, $schema['pattern']);
                 }
@@ -610,23 +954,26 @@ final class DocsValidator
         $output = [];
         $inFence = false;
         $fenceChar = '';
+        $fenceLength = 0;
 
         foreach ($lines as $line) {
             if (!$inFence && preg_match('/^\s*(`{3,}|~{3,})/', $line, $m) === 1) {
                 $inFence = true;
                 $fenceChar = $m[1][0];
+                $fenceLength = strlen($m[1]);
                 continue;
             }
 
             if ($inFence) {
-                if (preg_match('/^\s*' . preg_quote($fenceChar, '/') . '{3,}\s*$/', $line) === 1) {
+                if (preg_match('/^\s*' . preg_quote($fenceChar, '/') . '{' . $fenceLength . ',}\s*$/', $line) === 1) {
                     $inFence = false;
                     $fenceChar = '';
+                    $fenceLength = 0;
                 }
                 continue;
             }
 
-            $output[] = preg_replace('/`[^`]*`/', '', $line) ?? $line;
+            $output[] = preg_replace('/(?<!`)(`+)(?!`).*?(?<!`)\1(?!`)/', '', $line) ?? $line;
         }
 
         return implode("\n", $output);
@@ -667,8 +1014,14 @@ if (PHP_SAPI === 'cli' && realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE
         exit(2);
     }
 
-    /** @var array<string, mixed> $schema */
-    $validator = new DocsValidator($rootDir, $schema);
+    try {
+        /** @var array<string, mixed> $schema */
+        $validator = new DocsValidator($rootDir, $schema);
+    } catch (RuntimeException $e) {
+        fwrite(STDERR, sprintf("Invalid schema file %s: %s\n", $schemaPath, $e->getMessage()));
+        exit(2);
+    }
+
     $result = $validator->validate();
 
     if ($result['errors'] !== []) {
