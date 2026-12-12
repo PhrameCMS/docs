@@ -539,11 +539,14 @@ since_version: "0.2"
 ````
 
 Outside fence [Real Broken](./real-broken.md).
+
+```inline-code-at-line-start``` followed by [Second Broken](./second-broken.md).
 MD);
 
             $brokenResult = (new DocsValidator($root, $this->schema))->validate();
-            $this->assertSame(1, count($brokenResult['errors']), 'only real broken link reported');
+            $this->assertSame(2, count($brokenResult['errors']), 'both real broken links reported');
             $this->assertHasErrorContaining($brokenResult['errors'], 'guides/fences-broken.md:link: Broken relative Markdown link "./real-broken.md".');
+            $this->assertHasErrorContaining($brokenResult['errors'], 'guides/fences-broken.md:link: Broken relative Markdown link "./second-broken.md".');
         });
 
         $this->test('rejects symlinks escaping repository root and strips root prefix strictly', function (string $root): void {
@@ -567,6 +570,7 @@ MD);
                 mkdir($root . '/guides', 0o777, true);
                 symlink($outsideDoc, $root . '/guides/escape-file.md');
                 symlink($outsideDir, $root . '/guides/escape-dir');
+                symlink($root, $root . '/cookbook');
 
                 // Nested subdirectory matching root basename ensures strict prefix stripping (not global str_replace)
                 $rootBase = basename($root);
@@ -586,6 +590,7 @@ MD);
                 $result = (new DocsValidator($root, $this->schema))->validate();
                 $this->assertHasErrorContaining($result['errors'], 'guides/escape-file.md:path: Symlink target escapes repository root.');
                 $this->assertHasErrorContaining($result['errors'], 'guides/escape-dir:path: Symlink target escapes repository root.');
+                $this->assertHasErrorContaining($result['errors'], 'cookbook:path: Symlink target escapes repository root.');
                 $this->assertHasErrorContaining($result['errors'], sprintf('guides/%s/nested.md:link: Broken relative Markdown link "./does-not-exist.md".', $rootBase));
             } finally {
                 $this->removeDir($outsideDir);

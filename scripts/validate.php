@@ -84,7 +84,7 @@ final class DocsValidator
                 continue;
             }
 
-            if ($realBundleDir !== $realRoot && !str_starts_with($realBundleDir, $rootPrefix)) {
+            if (!str_starts_with($realBundleDir, $rootPrefix)) {
                 $errors[] = sprintf('%s:path: Symlink target escapes repository root.', $dirName);
                 continue;
             }
@@ -957,10 +957,11 @@ final class DocsValidator
         $fenceLength = 0;
 
         foreach ($lines as $line) {
-            if (!$inFence && preg_match('/^\s*(`{3,}|~{3,})/', $line, $m) === 1) {
+            if (!$inFence && preg_match('/^\s*(?:(`{3,})[^`]*|(~{3,}).*)$/', $line, $m) === 1) {
+                $marker = $m[1] !== '' ? $m[1] : $m[2];
                 $inFence = true;
-                $fenceChar = $m[1][0];
-                $fenceLength = strlen($m[1]);
+                $fenceChar = $marker[0];
+                $fenceLength = strlen($marker);
                 continue;
             }
 
