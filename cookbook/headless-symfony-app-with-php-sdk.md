@@ -5,7 +5,7 @@ category: frontend
 difficulty: beginner
 weight: 50
 summary: "Wire PhrameCmsBundle into a Symfony 8 frontend, build a TTL-cached repository using PhrameClientInterface::content()->iterateAll(), render articles in Twig, and unit-test with FakePhrameClient."
-prerequisites: "PHP 8.5, Symfony 8 app with symfony/http-client, symfony/cache, and twig/twig, plus a running PhrameCMS instance with a read-only Agent Token."
+prerequisites: "PHP 8.5, Symfony 8 app with symfony/http-client, nyholm/psr7, symfony/cache, and twig/twig, plus a running PhrameCMS instance with a read-only Agent Token."
 packages_used:
   - phramecms/php-sdk
 related:
@@ -39,7 +39,7 @@ Store the returned `plaintext_token` securely in your Symfony app's environment 
 Install `phramecms/php-sdk` in your Symfony 8 application (see the [PHP SDK Guide](../guides/php-sdk.md#1-installation) for full installation details):
 
 ```bash
-composer require phramecms/php-sdk symfony/http-client symfony/cache symfony/twig-bundle
+composer require phramecms/php-sdk symfony/http-client nyholm/psr7 symfony/cache symfony/twig-bundle
 ```
 
 Register `PhrameCmsBundle` in `config/bundles.php`:
