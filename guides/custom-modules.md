@@ -7,16 +7,18 @@ summary: "Author, secure, package, and test custom PHP modules in PhrameCMS acro
 audience: both
 since_version: "0.1"
 related:
+  - guide/operational-logging
   - reference/service-tags
   - reference/operations-mcp
   - reference/cli-commands
+  - recipe/custom-monolog-handler-and-processor
   - recipe/standalone-public-site-theme
   - recipe/csrf-protected-public-web-form
 ---
 
 # Custom Modules Guide
 
-This guide is the authoritative specification for authoring, securing, packaging, and testing custom modules in **PhrameCMS**. Every interface, constant, method signature, and invariant below reflects the merged contracts across `phramecms/core`, all 12 official modules (`database`, `config`, `routing`, `theme`, `user`, `entity`, `proposal`, `form`, `api`, `mcp`, `cli`, `admin`), and `phramecms/skeleton`.
+This guide is the authoritative specification for authoring, securing, packaging, and testing custom modules in **PhrameCMS**. Every interface, constant, method signature, and invariant below reflects the merged contracts across `phramecms/core`, all 13 official modules (`logging`, `database`, `config`, `routing`, `theme`, `user`, `entity`, `proposal`, `form`, `api`, `mcp`, `cli`, `admin`), and `phramecms/skeleton`.
 
 For quick lookup tables of all container tags, built-in operations, CLI commands, and runtime environment variables, see:
 - [Service Tags Reference](../reference/service-tags.md)
@@ -181,7 +183,11 @@ final readonly class CatalogModule implements ModuleInterface
 
 ### Extension Points Overview
 
-Custom modules plug into PhrameCMS exclusively via the **20 official DI container service tags** (for example, `phrame.operation`, `phrame.event_subscriber`, `phrame.schema_installer`, `phrame.field_type`, `phrame.entity_url_provider`, `phrame.route_provider`, `phrame.http_middleware`, `phrame.config_schema`, `phrame.cli_command`, `phrame.mcp_resource_provider`, the four `phramecms/theme` tags, `phrame.field_widget`, and the five `phrame.admin_*` tags). See the [Service Tags Reference](../reference/service-tags.md) for every tag string, constant FQCN, interface, priority rule, and copy-paste registration snippet.
+Custom modules plug into PhrameCMS exclusively via the **22 official DI container service tags** (for example, `phrame.operation`, `phrame.event_subscriber`, `phrame.schema_installer`, `phrame.field_type`, `phrame.entity_url_provider`, `phrame.route_provider`, `phrame.http_middleware`, `phrame.config_schema`, `phrame.cli_command`, `phrame.mcp_resource_provider`, the four `phramecms/theme` tags, `phrame.field_widget`, the five `phrame.admin_*` tags, and the two `phramecms/logging` tags `phrame.log_handler` and `phrame.log_processor`). See the [Service Tags Reference](../reference/service-tags.md) for every tag string, constant FQCN, interface, priority rule, and copy-paste registration snippet.
+
+### Operational Logging in Custom Modules
+
+To emit structured diagnostics without coupling your module to Monolog, inject `PhrameCms\Core\Contract\LoggerChannelFactoryInterface` (requesting a named channel such as `$loggerFactory->channel('acme')`) or inject `Psr\Log\LoggerInterface` for the default `'app'` channel. Both are always bound by `Kernel::boot()` (falling back to `NullLoggerChannelFactory` in isolated unit tests and resolving to `MonologChannelFactory` when `LoggingModule` is active), and ambient `correlation_id`, `transport`, `actor_id`, and `operation` fields are attached automatically. To attach third-party Monolog handlers (Sentry, Datadog, Slack) or custom processors, see [Operational Logging & Diagnostics](operational-logging.md) and the [Custom Monolog Handler and Processor Cookbook](../cookbook/custom-monolog-handler-and-processor.md).
 
 ---
 
@@ -684,7 +690,7 @@ final class CatalogModuleTest extends TestCase
 }
 ```
 
-Inside a `phramecms/skeleton` project, you can boot the complete 12-module stack (including `config/modules.php` discovery, `ThemeModule`, `FormModule`, `AdminModule`, `EntityModule`, `ProposalModule`, and `CliApplication`) directly via:
+Inside a `phramecms/skeleton` project, you can boot the complete 13-module stack (including `LoggingModule`, `config/modules.php` discovery, `ThemeModule`, `FormModule`, `AdminModule`, `EntityModule`, `ProposalModule`, and `CliApplication`) directly via:
 
 ```php
 $kernel = App\AppBootstrap::boot(new App\AppConfig(

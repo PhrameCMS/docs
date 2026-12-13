@@ -242,6 +242,73 @@ printf '%s' '<new-strong-password>' | ./bin/phrame user:password admin --passwor
 
 ---
 
+## Operational Logging CLI Commands (`phramecms/logging`)
+
+Registered automatically by `PhrameCms\Logging\LoggingModule` when `phramecms/cli` is installed (see [Operational Logging & Diagnostics](../guides/operational-logging.md)).
+
+### `log:list`
+
+List redacted operational system log entries from the active `LogReaderInterface` (`db` or daily JSONL `file`) via the `log.list` operation.
+
+```bash
+./bin/phrame log:list [options] [--json]
+```
+
+- **Arguments**: None
+- **Options**:
+
+| Option | Shortcut | Accepts Value | Default | Description |
+| :--- | :-: | :-: | :--- | :--- |
+| `--channel` | — | Yes | — | Filter by subsystem channel name (for example, `routing`, `database`, `user`). |
+| `--level` | — | Yes | — | Filter by exact PSR-3 severity level (`debug`–`emergency`). |
+| `--min-level` | — | Yes | — | Filter by minimum PSR-3 severity level (`debug`–`emergency`). |
+| `--correlation-id` | — | Yes | — | Filter by request/operation `correlation_id`. |
+| `--transport` | — | Yes | — | Filter by transport (`http`, `mcp`, `cli`, `internal`). |
+| `--search` | — | Yes | — | Case-insensitive substring search across log messages. |
+| `--limit` | `-l` | Yes | `50` | Maximum entries to display (`1`–`200`). |
+| `--offset` | — | Yes | `0` | Pagination offset. |
+| `--json` | — | No (flag) | `false` | Output `{ records, count, total, limit, offset, source, available, truncated, channels }` as JSON. |
+
+### `log:tail`
+
+Display the latest redacted operational log entries ordered oldest-to-newest, with optional live polling (`-f` / `--follow`).
+
+```bash
+./bin/phrame log:tail [options] [--json]
+```
+
+- **Arguments**: None
+- **Options**:
+
+| Option | Shortcut | Accepts Value | Default | Description |
+| :--- | :-: | :-: | :--- | :--- |
+| `--lines` | — | Yes | `50` | Number of recent entries to display (`1`–`200`). |
+| `--min-level` | — | Yes | — | Minimum PSR-3 severity level (`debug`–`emergency`). |
+| `--channel` | — | Yes | — | Filter by subsystem channel name. |
+| `--correlation-id` | — | Yes | — | Filter by `correlation_id`. |
+| `--follow` | `-f` | No (flag) | `false` | Continuously poll for newly appended log entries (ignored in `--json` mode, which emits one JSON snapshot and exits). |
+| `--json` | — | No (flag) | `false` | Output `{ available, source, records }` as JSON. |
+
+### `log:prune`
+
+Prune expired rotated JSONL files (`phrame-YYYY-MM-DD.jsonl`) and/or `phrame_log_entries` ring-buffer rows via the `log.prune` operation.
+
+```bash
+./bin/phrame log:prune [options] [--json]
+```
+
+- **Arguments**: None
+- **Options**:
+
+| Option | Accepts Value | Default | Description |
+| :--- | :-: | :--- | :--- |
+| `--older-than-days` | Yes | `14` | Delete rotated files and DB rows older than N days (`1`–`365`). |
+| `--max-rows` | Yes | `PHRAME_LOG_DB_MAX_ROWS` (`5000`) | Cap `phrame_log_entries` row count (`100`–`100000`, clamped to `PHRAME_LOG_DB_MAX_ROWS`). |
+| `--dry-run` | No (flag) | `false` | Preview exact `files_pruned` and `db_rows_pruned` counts without deleting files or rows. |
+| `--json` | No (flag) | `false` | Output `{ dry_run, files_pruned, db_rows_pruned, pruned_files, older_than_days, max_rows }` as JSON. |
+
+---
+
 ## Stdio MCP Entrypoint (`./bin/phrame-mcp`)
 
 `./bin/phrame-mcp` starts `PhrameCms\Mcp\Transport\StdioTransport` behind `App\Mcp\StdioRunner`, which enforces **deny-by-default** AI Agent Token authentication before opening `stdin`/`stdout` for JSON-RPC 2.0 traffic:
@@ -254,6 +321,7 @@ PHRAME_MCP_TOKEN="<agent-token>" ./bin/phrame-mcp
 
 - **Token resolution precedence**: `--token=<token>` or `--token <token>` CLI argument (before `--`) takes precedence over `PHRAME_MCP_TOKEN`.
 - **Failure behavior**: If no token is supplied or `TokenAuthenticatorInterface::authenticate()` rejects the token, `StdioRunner` writes `[phrame-mcp] ...` strictly to `stderr` (never polluting `stdout`) and exits with code `3` (`ExitCode::AuthorizationDenied`).
+- **Operational logging safety**: `phramecms/logging` strictly prohibits `stdout` as a sink (`PHRAME_LOG_SINKS` rejects `stdout`) so operational logs emitted during MCP tool calls stream safely to `stderr` and/or JSONL files without corrupting JSON-RPC framing (see [Operational Logging & Diagnostics](../guides/operational-logging.md)).
 - **Security tip**: Prefer `PHRAME_MCP_TOKEN` via environment configuration over `--token` on shared hosts so tokens are not exposed in process listings (`ps`).
 
 ---

@@ -4,7 +4,7 @@ slug: env-vars
 package: phramecms/skeleton
 category: config
 weight: 40
-summary: "Complete reference of PhrameCMS runtime, MCP, Theme, Admin UI, and Docker development environment variables, loading precedence, defaults, and security notes."
+summary: "Complete reference of PhrameCMS runtime, operational logging (PHRAME_LOG_*), MCP, Theme, Admin UI, and Docker development environment variables, loading precedence, defaults, and security notes."
 ---
 
 # Environment Variables Reference
@@ -50,6 +50,24 @@ Verified against `App\AppConfig`, `App\Mcp\StdioRunner`, and `.env.example`:
 
 ---
 
+## Operational Logging Variables (`PHRAME_LOG_*`)
+
+Layer-1 bootstrap logging configuration validated into `PhrameCms\Logging\Config\LoggingConfig` before `Kernel::boot()` (see [Operational Logging & Diagnostics](../guides/operational-logging.md)):
+
+| Variable | Default in `skeleton` | Valid Values / Range | Security & Operational Notes |
+| :--- | :--- | :--- | :--- |
+| `PHRAME_LOG_SINKS` | `stderr,file` | Comma-separated subset of `stderr`, `file`, `syslog`, `db`, `null` | Active operational log sinks. **`stdout` is strictly rejected** (`InvalidArgumentException`) to protect `./bin/phrame-mcp` JSON-RPC framing and `./bin/phrame --json`. Set `stderr` in read-only containers. |
+| `PHRAME_LOG_LEVEL` | `info` (`debug` when unset and `PHRAME_DEBUG=1`) | PSR-3 level (`debug`, `info`, `notice`, `warning`, `error`, `critical`, `alert`, `emergency`) | Global baseline minimum severity; per-channel overrides can be layered via `logging.settings` (`channel_levels`). |
+| `PHRAME_LOG_FORMAT` | `auto` | `auto`, `json`, `line` | Format for `stderr` (`auto` = `SafeLineFormatter` when `PHRAME_DEBUG=1`, `CanonicalJsonLineFormatter` when `PHRAME_DEBUG=0`). The `file` sink always writes canonical JSON Lines (`.jsonl`). |
+| `PHRAME_LOG_DIR` | `<project-root>/var/log` | Writable directory strictly outside `public/` | Directory for daily `phrame-YYYY-MM-DD.jsonl` files when `file` sink is enabled. Paths inside `public/` are rejected with `InvalidArgumentException`. Keep `var/log/` in `.gitignore`. |
+| `PHRAME_LOG_MAX_FILES` | `7` | Integer (`1`–`365`) | Maximum daily `.jsonl` files retained by `RotatingJsonlFileHandler`. |
+| `PHRAME_LOG_FINGERS_CROSSED` | `0` (`false`) | Boolean (`1`/`true`/`yes`/`on` or `0`/`false`/`no`/`off`) | Wraps `stderr` and `file` handlers in Monolog `FingersCrossedHandler` (activates on `error`, buffer cap `250` records) so `debug`/`info` context flushes only when an error occurs. |
+| `PHRAME_LOG_DB_LEVEL` | `warning` | PSR-3 level (`debug`–`emergency`) | Minimum severity written to the opt-in `db` sink (`phrame_log_entries`); defaults to `warning` to prevent write amplification and SQLite lock contention. |
+| `PHRAME_LOG_DB_MAX_ROWS` | `5000` | Integer (`100`–`100000`) | Hard upper cap on rows retained in `phrame_log_entries` (runtime `logging.settings.db_max_rows` is clamped to never exceed this ceiling). |
+| `PHRAME_LOG_REGISTER_ERROR_HANDLERS` | `1` (`true`) | Boolean (`1`/`true`/`yes`/`on` or `0`/`false`/`no`/`off`) | Registers `PhpErrorHandler` on the `'php'` channel for PHP warnings, notices/deprecations, and fatal shutdown errors. Set to `0` in PHPUnit test suites. |
+
+---
+
 ## Local Docker Development Variables
 
 Used exclusively by `./bin/dev` and `docker-dev/compose*.yaml` in `phramecms/skeleton` (not read by `AppConfig`):
@@ -75,6 +93,9 @@ PHRAME_DISCOVER_COMPOSER_MODULES=1
 PHRAME_ADMIN_SECURE_COOKIE=1
 PHRAME_BASE_URL=https://cms.example.test
 PHRAME_MCP_AUDIT_DEFAULT_LIMIT=100
+PHRAME_LOG_SINKS=stderr
+PHRAME_LOG_LEVEL=info
+PHRAME_LOG_FORMAT=json
 ```
 
 ## Security Checklist

@@ -3,19 +3,20 @@ title: "Architecture Overview"
 slug: architecture
 section: architecture
 weight: 20
-summary: "Understand PhrameCMS's AI-first micro-kernel design, topological module DAG, 12 official modules, OperationBus pipeline, and hexagonal PSR boundaries."
+summary: "Understand PhrameCMS's AI-first micro-kernel design, topological module DAG, 13 official modules, OperationBus pipeline, and hexagonal PSR boundaries."
 audience: both
 since_version: "0.1"
 related:
   - guide/getting-started
   - guide/configuration-sync
+  - guide/operational-logging
   - guide/users-rbac-tokens
   - guide/proposals
 ---
 
 # Architecture Overview
 
-PhrameCMS is an AI-first, API-native, modular PHP 8.5 CMS built around a minimal micro-kernel (`phramecms/core`) and 12 standalone official Composer modules bundled by the `phramecms/cms` metapackage.
+PhrameCMS is an AI-first, API-native, modular PHP 8.5 CMS built around a minimal micro-kernel (`phramecms/core`) and 13 standalone official Composer modules bundled by the `phramecms/cms` metapackage.
 
 ## AI-First Micro-Kernel Design
 
@@ -27,15 +28,16 @@ PhrameCMS is an AI-first, API-native, modular PHP 8.5 CMS built around a minimal
 - **PSR-14 Event Bus (`EventDispatcher`, `ListenerProvider`)**: Auto-discovers services tagged `phrame.event_subscriber` (`EventSubscriberInterface::SERVICE_TAG`).
 - **Centralized Operation Pipeline (`OperationRegistry`, `OperationBus`)**: Auto-discovers services tagged `phrame.operation` (`OperationRegistry::OPERATION_TAG`) so every transport (HTTP API, MCP, CLI, Admin UI) invokes the exact same validated, authorized, auditable domain logic.
 
-## The 12 Official Modules & Dependency Waves
+## The 13 Official Modules & Dependency Waves
 
-The `phramecms/cms` metapackage requires `phramecms/core` plus all 12 official modules. Inspecting each module's `dependencies()` yields the exact runtime dependency graph:
+The `phramecms/cms` metapackage requires `phramecms/core` plus all 13 official modules. Inspecting each module's `dependencies()` yields the exact runtime dependency graph:
 
 ```text
 Wave 0 — Micro-Kernel
-  phramecms/core             (Kernel, DI + tags, PSR-14 events, OperationBus, SchemaValidator)
+  phramecms/core             (Kernel, DI + tags, PSR-14 events, PSR-3 logging contracts, OperationBus, SchemaValidator)
 
 Wave 1 — Foundation Modules
+  phramecms/logging          phrame.logging    deps: []  (optional database, config, cli, mcp, admin bridges)
   phramecms/database         phrame.database   deps: []
   phramecms/config           phrame.config     deps: []  (optional database storage)
   phramecms/routing          phrame.routing    deps: []
@@ -56,6 +58,7 @@ Wave 3 — Interface & Delivery Adapters
 
 | Package | Module Class | Module Name | Declared Dependencies | Responsibility |
 | :--- | :--- | :--- | :--- | :--- |
+| `phramecms/logging` | `LoggingModule` | `phrame.logging` | `[]` | Monolog v3 `MonologChannelFactory`, mandatory `SecretRedactionProcessor`, `stderr`/`file`/`syslog`/`db` sinks, `PhpErrorHandler`, `LogReaderInterface`, `log.list` & `log.prune`, CLI/MCP/Admin UI diagnostics |
 | `phramecms/database` | `DatabaseModule` | `phrame.database` | `[]` | DBAL-backed `ConnectionInterface`, `QueryBuilderInterface`, `SchemaBuilderInterface`, `SchemaInstallRunner`, `InMemoryConnection` |
 | `phramecms/config` | `ConfigModule` | `phrame.config` | `[]` | Active config store, canonical JSON `FileConfigStorage`, JSON Schema validation, `ConfigManager`, snapshots, diff & rollback |
 | `phramecms/routing` | `RoutingModule` | `phrame.routing` | `[]` | PSR-7/PSR-15 `Router`, `HttpKernel`, `MiddlewarePipeline`, RFC 9457 `ProblemDetailsResponder`, opt-in `SecurityHeadersMiddleware` & `CsrfMiddleware` |
@@ -69,7 +72,7 @@ Wave 3 — Interface & Delivery Adapters
 | `phramecms/cli` | `CliModule` | `phrame.cli` | `[]` | Structured CLI (`CliApplication`) with `--json`, `op:list`, `op:describe`, `op:run`, and module command discovery |
 | `phramecms/admin` | `AdminModule` | `phrame.admin` | `['phrame.routing', 'phrame.user', 'phrame.entity', 'phrame.config', 'phrame.theme', 'phrame.form']` | Twig-free Admin UI (`/admin`) for content, schema, config, access, appearance (including conditional Public Site Theme switcher), proposals, and audit — delegating rendering to `phramecms/theme` and form processing to `phramecms/form` |
 
-In `phramecms/skeleton`, `App\AppBootstrap::boot()` registers all 12 official modules, `AppModule`, any installed Composer packages declaring `extra.phramecms.modules` (unless `PHRAME_DISCOVER_COMPOSER_MODULES=0`), and project-local modules from `config/modules.php`.
+In `phramecms/skeleton`, `App\AppBootstrap::boot()` registers all 13 official modules (starting with `LoggingModule` so early boot failures are captured), `AppModule`, any installed Composer packages declaring `extra.phramecms.modules` (unless `PHRAME_DISCOVER_COMPOSER_MODULES=0`), and project-local modules from `config/modules.php`.
 
 ## Centralized `OperationBus` Pipeline
 
@@ -96,9 +99,10 @@ PhrameCMS keeps domain contracts strictly decoupled from third-party libraries a
   - **PSR-11** (`psr/container`) — Dependency injection (`TaggedContainerInterface` extends `Psr\Container\ContainerInterface`)
   - **PSR-14** (`psr/event-dispatcher`) — Domain event dispatching (`EventDispatcherInterface`, `ListenerProviderInterface`)
   - **PSR-20** (`psr/clock`) — Deterministic time via `Psr\Clock\ClockInterface` (`SystemClock` default)
-  - **PSR-3** (`psr/log`) — Logging contract in `phramecms/core`
+  - **PSR-3** (`psr/log`) — Logging contracts in `phramecms/core` (`LoggerChannelFactoryInterface`, `LogContextStoreInterface`, `NullLoggerChannelFactory`, `AmbientLogContextStore`) implemented by `phramecms/logging`
   - **PSR-7 / PSR-15 / PSR-17** (`psr/http-message`, `psr/http-server-handler`, `psr/http-server-middleware`, `psr/http-factory`) — HTTP requests, responses, middleware, and handlers in `routing`, `theme`, `user`, `api`, `mcp`, and `admin`
 - **Isolated vendor adapters**:
+  - **Monolog v3 (`monolog/monolog`) is isolated strictly inside `phramecms/logging`**, hidden behind `LoggerChannelFactoryInterface` and `Psr\Log\LoggerInterface`. Official modules emit structured diagnostics on named channels without depending on Monolog, while custom modules extend the pipeline via `phrame.log_handler` and `phrame.log_processor`.
   - **Twig (`twig/twig`) is isolated strictly inside `phramecms/theme`**, hidden behind `PhrameCms\Theme\Contract\TemplateRendererInterface` (`PhrameCms\Theme\Bridge\TwigTemplateRenderer`). No other module — including `phramecms/admin` and `phramecms/form` — depends on `twig/twig` or imports `Twig\*`. Public site rendering (`TemplateRendererInterface::class` / `ThemeModule::SITE_RENDERER_SERVICE`, scope `'site'`) and Admin UI rendering (`AdminModule::RENDERER_SERVICE`, scope `'admin'`) use completely separate DI renderer, theme registry, and asset registry instances so public site themes, overrides, and assets can never leak into `/admin`.
   - **Doctrine DBAL** is wrapped strictly inside `phramecms/database` (`DbalConnection`, `DbalQueryBuilder`, `DbalSchemaBuilder`) behind `ConnectionInterface`, `QueryBuilderInterface`, and `SchemaBuilderInterface` — allowing tests and lightweight tooling to swap in `InMemoryConnection` without touching domain code.
 - **Transport parity**: Because all business logic lives in `OperationInterface` implementations, adding a new entity type, field, or custom module operation automatically makes it available across JSON:API, OpenAPI 3.1, MCP tools, CLI (`op:list` / `op:describe` / `op:run`), and the Admin UI.
@@ -107,5 +111,6 @@ PhrameCMS keeps domain contracts strictly decoupled from third-party libraries a
 
 - [Getting Started](getting-started.md) — Install and run the skeleton locally.
 - [Configuration Sync](configuration-sync.md) — Export, diff, import, and roll back Git-tracked configuration.
+- [Operational Logging & Diagnostics](operational-logging.md) — Structured Monolog logging, `PHRAME_LOG_*` configuration, secret redaction, and multi-surface log diagnostics.
 - [Users, RBAC, and AI Agent Tokens](users-rbac-tokens.md) — How `RbacPolicyEnforcer`, tokens, and audit records work.
 - [AI Change Proposals & Human Approval Queue](proposals.md) — How `ProposalModule` layers human approval onto `OperationBus`.
