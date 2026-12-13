@@ -4,12 +4,12 @@ slug: service-tags
 package: phramecms/cms
 category: service-tags
 weight: 10
-summary: "Complete reference of all 20 official PhrameCMS DI container service tags, constants, interfaces, priority behavior, and registration snippets."
+summary: "Complete reference of all 22 official PhrameCMS DI container service tags, constants, interfaces, priority behavior, and registration snippets."
 ---
 
 # Service Tags Reference
 
-PhrameCMS modules extend the core runtime and official packages through **20 official DI container service tags**. Each tag is discovered automatically by its owning module when the container builds or boots.
+PhrameCMS modules extend the core runtime and official packages through **22 official DI container service tags**. Each tag is discovered automatically by its owning module when the container builds or boots.
 
 ## Priority & Resolution Semantics
 
@@ -22,7 +22,7 @@ All tags are managed by `PhrameCms\Core\Container\ContainerBuilder`:
 
 ---
 
-## Summary Table (All 20 Official Service Tags)
+## Summary Table (All 22 Official Service Tags)
 
 | # | Tag String | Constant FQCN | Interface FQCN | Owning Package | Priority Behavior |
 | :-: | :--- | :--- | :--- | :--- | :--- |
@@ -46,6 +46,8 @@ All tags are managed by `PhrameCms\Core\Container\ContainerBuilder`:
 | 18 | `phrame.admin_template_namespace` | `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface` | `phramecms/admin` | Higher priority providers register Admin Twig namespaces first in `AdminModule::RENDERER_SERVICE`. |
 | 19 | `phrame.admin_asset_provider` | `PhrameCms\Admin\Contract\AdminAssetProviderInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminAssetProviderInterface` | `phramecms/admin` | Registered by unique `AssetProviderInterface::namespace()` into `AdminModule::ASSET_REGISTRY_SERVICE` (`/admin/assets/ext/{namespace}/{file}`). |
 | 20 | `phrame.admin_dashboard_widget` | `PhrameCms\Admin\Contract\AdminDashboardWidgetInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminDashboardWidgetInterface` | `phramecms/admin` | Collected across all providers and sorted by `AdminDashboardWidgetInterface::weight()` (ascending), filtered by `requiredPermission()`. |
+| 21 | `phrame.log_handler` | `PhrameCms\Logging\Contract\LogHandlerProviderInterface::SERVICE_TAG` | `PhrameCms\Logging\Contract\LogHandlerProviderInterface` | `phramecms/logging` | Appended in descending tag priority order after built-in sinks; each custom handler is automatically wrapped in `FaultTolerantHandler`. |
+| 22 | `phrame.log_processor` | `PhrameCms\Logging\Contract\LogProcessorProviderInterface::SERVICE_TAG` | `PhrameCms\Logging\Contract\LogProcessorProviderInterface` | `phramecms/logging` | Executed in descending tag priority order after `PsrLogMessageProcessor` and strictly **before** the mandatory final-stage `SecretRedactionProcessor`; each processor is wrapped in `FaultTolerantProcessor`. |
 
 ---
 
@@ -781,4 +783,75 @@ final readonly class AcmeDashboardWidget implements AdminDashboardWidgetInterfac
 
 // ModuleInterface::register():
 $builder->autowire(AcmeDashboardWidget::class, [AdminDashboardWidgetInterface::SERVICE_TAG]);
+```
+
+### 21. `phrame.log_handler`
+
+- **Constant**: `PhrameCms\Logging\Contract\LogHandlerProviderInterface::SERVICE_TAG`
+- **Interface**: `PhrameCms\Logging\Contract\LogHandlerProviderInterface`
+- **Package**: `phramecms/logging`
+- **Purpose**: Attaches one or more custom Monolog v3 `HandlerInterface` instances (for example, Sentry, Datadog, Loki, or Slack) to matching subsystem channels in `MonologChannelFactory`. Every returned handler is automatically wrapped in `FaultTolerantHandler` so transport failures never crash requests.
+
+```php
+use Monolog\Handler\HandlerInterface;
+use Monolog\Handler\SlackWebhookHandler;
+use Monolog\Level;
+use PhrameCms\Logging\Contract\LogHandlerProviderInterface;
+
+final readonly class AcmeSlackHandlerProvider implements LogHandlerProviderInterface
+{
+    public function __construct(private ?string $webhookUrl) {}
+
+    /** @return list<HandlerInterface> */
+    public function handlersForChannel(string $channel): array
+    {
+        if ($this->webhookUrl === null || $this->webhookUrl === '') {
+            return [];
+        }
+
+        return [new SlackWebhookHandler($this->webhookUrl, '#cms-alerts', level: Level::Error)];
+    }
+}
+
+// ModuleInterface::register():
+$builder->singleton(
+    AcmeSlackHandlerProvider::class,
+    static fn(): AcmeSlackHandlerProvider => new AcmeSlackHandlerProvider(getenv('SLACK_WEBHOOK_URL') ?: null),
+    [LogHandlerProviderInterface::SERVICE_TAG],
+);
+```
+
+### 22. `phrame.log_processor`
+
+- **Constant**: `PhrameCms\Logging\Contract\LogProcessorProviderInterface::SERVICE_TAG`
+- **Interface**: `PhrameCms\Logging\Contract\LogProcessorProviderInterface`
+- **Package**: `phramecms/logging`
+- **Purpose**: Attaches custom Monolog v3 `ProcessorInterface` instances to enrich records on matching channels. Each processor is wrapped in `FaultTolerantProcessor` and executes strictly **before** the final-stage `SecretRedactionProcessor`. See [Custom Monolog Handler and Processor](../cookbook/custom-monolog-handler-and-processor.md) for a full walkthrough.
+
+```php
+use Monolog\LogRecord;
+use Monolog\Processor\ProcessorInterface;
+use PhrameCms\Logging\Contract\LogProcessorProviderInterface;
+
+final readonly class AcmeReleaseProcessorProvider implements LogProcessorProviderInterface
+{
+    /** @return list<ProcessorInterface> */
+    public function processorsForChannel(string $channel): array
+    {
+        return [
+            new class implements ProcessorInterface {
+                public function __invoke(LogRecord $record): LogRecord
+                {
+                    $extra = $record->extra;
+                    $extra['release'] = '2026.12.1';
+
+                    return $record->with(extra: $extra);
+                }
+            },
+        ];
+    }
+}
+
+// ModuleInterface::register():
+$builder->autowire(AcmeReleaseProcessorProvider::class, [LogProcessorProviderInterface::SERVICE_TAG]);
 ```

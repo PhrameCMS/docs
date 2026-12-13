@@ -7,6 +7,7 @@ summary: "Harden PhrameCMS for production: public/ web root isolation, environme
 audience: human
 since_version: "0.1"
 related:
+  - guide/operational-logging
   - guide/users-rbac-tokens
   - guide/configuration-sync
   - guide/getting-started
@@ -78,6 +79,8 @@ Set these variables in your process environment (process environment variables a
 | `PHRAME_ADMIN_SECURE_COOKIE` | `1` | Forces the `Secure` attribute on `/admin` `phrame_session` and pre-auth `phrame_csrf` cookies (passed as `secureCookie: true` to `AdminModule`, `SessionAuthMiddleware`, `AuthController`, and `AdminModule::LOGIN_CSRF_MIDDLEWARE_SERVICE`). Essential behind TLS-terminating reverse proxies where PHP sees an `http://` internal request URI. |
 | `PHRAME_BASE_URL` | `https://cms.example.test` | Ensures CLI tools such as `./bin/phrame user:login` generate canonical HTTPS URLs. |
 | `PHRAME_DSN` | `pgsql://...` or `mysql://...` | Connects to a concurrent multi-worker database server (see below). |
+| `PHRAME_LOG_SINKS` | `stderr` *(in read-only containers)* | Streams canonical JSON Lines to container `stderr` for log shippers without writing to ephemeral disks (`stdout` is strictly prohibited). See [Operational Logging & Diagnostics](operational-logging.md). |
+| `PHRAME_LOG_FORMAT` | `auto` or `json` | Emits structured canonical JSON Lines when `PHRAME_DEBUG=0`. |
 | `PHRAME_DISCOVER_COMPOSER_MODULES` | `1` *(or `0`)* | Set to `0` if you want to strictly pin loaded modules to `config/modules.php` without Composer auto-discovery. |
 
 Never deploy `docker-dev/` to production — it is strictly for local development and can be removed (`rm -rf docker-dev`) from production repositories.
@@ -170,10 +173,11 @@ Because `AdminSecurityHeadersMiddleware` runs at priority `200` (outermost) and 
 - **Never commit secrets or runtime state**: `skeleton/.gitignore` excludes `.env`, `.env.local`, `/var`, and `/vendor`. Verify that `.env`, SQLite files (`var/*.sqlite`), admin passwords, and `phm_agent_` bearer tokens are never committed to Git or placed inside `config/sync/`.
 - **Inject secrets via environment or secret manager**: Prefer process-level environment variables (`PHRAME_DSN`, `PHRAME_MCP_TOKEN`) over world-readable files on disk.
 - **Least-privilege & rotation**: Issue separate narrowly scoped AI Agent Tokens per integration with explicit `expires_at` dates, use `propose.*` scopes for untrusted or semi-autonomous agents, and revoke unused tokens immediately with `agent_token.revoke`.
-- **Audit redaction**: `DatabaseAuditLogger` automatically redacts sensitive metadata keys (`password`, `secret`, `authorization`, and raw `token` fields) before writing to `phrame_audit_log`, while preserving safe operational identifiers (`token_id`, `token_prefix`).
+- **Audit & operational log redaction**: `DatabaseAuditLogger` automatically redacts sensitive metadata keys (`password`, `secret`, `authorization`, and raw `token` fields) before writing to `phrame_audit_log`, while `SecretRedactionProcessor` in `phramecms/logging` scrubs sensitive keys, inline DSN credentials, and `Bearer`/`Basic` strings both pre-interpolation and strictly last before any operational log sink (while preserving safe identifiers `token_id` and `token_prefix`).
 
 ## Related Guides
 
+- [Operational Logging & Diagnostics](operational-logging.md) — Production container logging checklist (`PHRAME_LOG_SINKS=stderr`), `fingers_crossed`, capped `db` ring-buffer safety, and secret redaction.
 - [Users, RBAC, and AI Agent Tokens](users-rbac-tokens.md) — Token issuance, scope design, revocation, and audit querying.
 - [Configuration Sync](configuration-sync.md) — Safe deployment of Git-tracked configuration via dry-run and atomic imports.
 - [Getting Started](getting-started.md) — Initial installation and local verification.

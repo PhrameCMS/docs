@@ -8,6 +8,7 @@ audience: both
 since_version: "0.1"
 related:
   - guide/proposals
+  - guide/operational-logging
   - guide/security-production
   - guide/architecture
 ---
@@ -50,6 +51,7 @@ This separation is a core AI safety invariant: attributing an AI Agent Token to 
 | Configuration | `config.read`, `config.write`, `config.<name>.read`, `config.<name>.write`, `config.export`, `config.import` |
 | Users, roles & tokens | `user.read`, `user.write`, `user.admin`, `role.read`, `role.admin`, `agent_token.read`, `agent_token.write` |
 | Audit trail | `audit.read` |
+| Operational logging | `log.read` (`log.list`, `phrame://logs/recent`, `/admin/logs`), `log.admin` (`log.prune` and logging governance) |
 | Change proposals | `proposal.read`, `proposal.create`, `proposal.review`, plus `propose.<permission>` (see [AI Change Proposals & Human Approval Queue](proposals.md)) |
 
 `RbacPolicyEnforcer::canDiscover()` also uses each operation's `discoveryPermissionPatterns` (such as `entity.*.*.read` or `config.*.write`) to filter MCP `tools/list` output so agents only see tools their scopes can actually invoke.
@@ -142,8 +144,11 @@ Query recent audit records via `/admin/audit`, MCP resource `phrame://audit/rece
   --input='{"limit":20,"operation":"config.import"}' --json
 ```
 
+For runtime diagnostics (unhandled exceptions, slow SQL queries, PHP warnings, and auth/CSRF rejections), PhrameCMS keeps operational logs separate in `phramecms/logging` (gated by `log.read` / `log.admin`) and correlates them with `phrame_audit_log` via shared `correlation_id` values. See [Operational Logging & Diagnostics](operational-logging.md).
+
 ## Related Guides
 
+- [Operational Logging & Diagnostics](operational-logging.md) — Configure Monolog sinks, `log.read`/`log.admin` permissions, and `correlation_id` joins with the audit trail.
 - [AI Change Proposals & Human Approval Queue](proposals.md) — Use `propose.*` scopes when agents should stage changes rather than mutate state directly.
 - [Security & Production Deployment](security-production.md) — Harden `BearerAuthMiddleware`, Admin UI sessions, and secret handling in production.
 - [Architecture Overview](architecture.md) — See where policy enforcement and auditing sit in the 8-step `OperationBus` pipeline.

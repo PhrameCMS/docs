@@ -15,7 +15,7 @@ Every state-changing and queryable domain capability in PhrameCMS is implemented
 
 ## Built-In `OperationBus` Operations
 
-PhrameCMS ships **50 built-in operations** across 4 official modules (`phramecms/config`, `phramecms/entity`, `phramecms/user`, `phramecms/proposal`).
+PhrameCMS ships **52 built-in operations** across 5 official modules (`phramecms/config`, `phramecms/entity`, `phramecms/user`, `phramecms/proposal`, `phramecms/logging`).
 
 > **Dynamic / Scoped Permissions**: Operations whose static `requiredPermissions` is empty (`[]`) enforce fine-grained target permissions inside `execute()` (for example, `config.<name>.read` or `entity.<type>.<bundle>.update`) and declare `discoveryPermissionPatterns` so `McpServer` (`tools/list`) still hides them from actors without matching scopes.
 
@@ -89,6 +89,15 @@ PhrameCMS ships **50 built-in operations** across 4 official modules (`phramecms
 | `proposal.reject` | `proposal_reject` | `proposal.review` | Yes | No | Reject a pending change proposal and persist optional reviewer feedback. |
 | `proposal.cancel` | `proposal_cancel` | `proposal.create` | Yes | No | Cancel a pending change proposal by its original proposer or an authorized reviewer. |
 
+### Operational Logging Operations (`phramecms/logging` — 2 operations)
+
+| Operation Name | MCP Tool Name | Required Permission(s) | Mutates State | Supports Dry Run | Description |
+| :--- | :--- | :--- | :-: | :-: | :--- |
+| `log.list` | `log_list` | `log.read` | No | No | Query redacted operational system logs with optional level, channel, `correlation_id`, transport, actor, operation, search, and time-range filters plus offset pagination. |
+| `log.prune` | `log_prune` | `log.admin` | Yes | Yes | Prune expired rotated JSONL log files and/or `phrame_log_entries` ring-buffer rows beyond `older_than_days` / `max_rows` limits. |
+
+See [Operational Logging & Diagnostics](../guides/operational-logging.md) for sink selection, redaction guarantees, and `correlation_id` joins with `audit.list`.
+
 ---
 
 ## MCP Protocol & Transports
@@ -149,7 +158,7 @@ Protocol and resource errors return standard JSON-RPC error objects:
 
 ## Built-In `phrame://` MCP Resources
 
-`phramecms/mcp` registers four built-in `McpResourceProviderInterface` services exposing **7 read-only URI / URI-template endpoints** (all returning `mimeType: "application/json"`):
+`phramecms/mcp` and `phramecms/logging` register five built-in `McpResourceProviderInterface` services exposing **8 read-only URI / URI-template endpoints** (all returning `mimeType: "application/json"`):
 
 | Resource URI / Template | Provider Class | Backing Operation | Listed in `resources/list`? | Description |
 | :--- | :--- | :--- | :-: | :--- |
@@ -160,5 +169,6 @@ Protocol and resource errors return standard JSON-RPC error objects:
 | `phrame://audit/recent` | `PhrameCms\Mcp\Resource\AuditResourceProvider` | `audit.list` | Yes (requires `audit.read`) | Recent immutable audit log records (default limit `50` in `McpModule`, `100` in `phramecms/skeleton` via `PHRAME_MCP_AUDIT_DEFAULT_LIMIT`, max `200`). |
 | `phrame://proposals/pending` | `PhrameCms\Mcp\Resource\ProposalResourceProvider` | `proposal.list` (`status: "pending"`) | Yes (requires `proposal.read`) | Pending change proposals awaiting human review (default limit `25`, max `200`). |
 | `phrame://proposals/recent` | `PhrameCms\Mcp\Resource\ProposalResourceProvider` | `proposal.list` | Yes (requires `proposal.read`) | Recent change proposals across all statuses, including rejected proposals with human `review_note` feedback. |
+| `phrame://logs/recent` | `PhrameCms\Logging\Bridge\Mcp\LogResourceProvider` | `log.list` (`min_level: "warning"`) | Yes (requires `log.read`) | Latest redacted `warning`-and-above operational system log entries (default limit `50`, max `200`). |
 
 Custom modules can expose additional `phrame://...` resources by implementing `McpResourceProviderInterface` and tagging the service with `McpResourceProviderInterface::SERVICE_TAG` (`phrame.mcp_resource_provider`).
