@@ -127,7 +127,7 @@ When `phramecms/config` is installed, `LoggingModule` registers `PhrameCms\Loggi
 | `db_retention_days` | `integer` (`1`–`365`) | `14` | Maximum age in days for rows retained in `phrame_log_entries` by `DatabaseLogHandler`. |
 | `db_max_rows` | `integer` (`100`–`100000`) | `PHRAME_LOG_DB_MAX_ROWS` | Runtime row cap for `phrame_log_entries`; always **clamped** to `min($db_max_rows, PHRAME_LOG_DB_MAX_ROWS)` so config cannot bypass the operator's Layer-1 ceiling. |
 
-Update `logging.settings` using `config.set` (requires `config.write` or `config.logging.settings.write`, plus `log.admin` for operational governance):
+Update `logging.settings` using `config.set` (which enforces `config.write` or `config.logging.settings.write`; `log.admin` separately gates `log.prune` and administrative log governance):
 
 ```bash
 ./bin/phrame op:run config.set --dry-run --scopes=config.write \

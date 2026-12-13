@@ -139,8 +139,8 @@ declare(strict_types=1);
 
 namespace Acme\Observability\Logging;
 
+use Monolog\Handler\FormattableHandlerInterface;
 use Monolog\Handler\HandlerInterface;
-use Monolog\Level;
 use PhrameCms\Logging\Contract\LogHandlerProviderInterface;
 use PhrameCms\Logging\Formatter\CanonicalJsonLineFormatter;
 
@@ -159,8 +159,10 @@ final readonly class DatadogHandlerProvider implements LogHandlerProviderInterfa
             return [];
         }
 
-        // Pair with CanonicalJsonLineFormatter if your transport expects JSON Lines:
-        // $handler->setFormatter(new CanonicalJsonLineFormatter());
+        if ($this->datadogHandler instanceof FormattableHandlerInterface) {
+            $this->datadogHandler->setFormatter(new CanonicalJsonLineFormatter());
+        }
+
         return [$this->datadogHandler];
     }
 }
@@ -441,15 +443,17 @@ final class CustomLoggingExtensionsTest extends TestCase
             public function boot(ContainerInterface $container): void {}
         };
 
-        $kernel = new Kernel();
-        $kernel->registerModule(new LoggingModule(new LoggingConfig(
-            sinks: [LogSink::Null],
-            level: Level::Info,
-            registerErrorHandlers: false,
-        )));
-        $kernel->registerModule($testModule);
+        $kernel = new Kernel([
+            new LoggingModule(new LoggingConfig(
+                sinks: [LogSink::Null],
+                level: Level::Info,
+                registerErrorHandlers: false,
+            )),
+            $testModule,
+        ]);
+        $kernel->boot();
 
-        $container = $kernel->boot();
+        $container = $kernel->container();
         $factory = $container->getTyped(LoggerChannelFactoryInterface::class, LoggerChannelFactoryInterface::class);
         $factory->channel('app')->error('Webhook sync failed for {token_prefix}', [
             'token_prefix' => 'phm_agent_ab',
