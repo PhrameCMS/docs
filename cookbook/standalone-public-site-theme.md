@@ -16,6 +16,7 @@ related:
   - guide/custom-modules
   - reference/service-tags
   - reference/env-vars
+  - recipe/data-driven-public-site
   - recipe/csrf-protected-public-web-form
 ---
 
@@ -24,8 +25,9 @@ related:
 This recipe builds a reusable, Composer-packaged public site theme (`acme/phramecms-theme-editorial`) on top of `phramecms/theme` with **zero dependency on `phramecms/admin`** and **zero direct `Twig\*` imports**.
 
 It automatically integrates with:
-- `HtmlResponderInterface` for active-theme template rendering (`theme.site_name`, `theme.stylesheets`, `theme.scripts`, `theme.variables`) and safe redirects
-- `/theme/assets/{file}` allowlisted static asset serving (`Cache-Control: public, max-age=3600`, `X-Content-Type-Options: nosniff`, `realpath()` directory confinement)
+- `HtmlResponderInterface` for active-theme template rendering (auto-injecting `theme.*` and `current_path`) and safe redirects
+- `/theme/assets/{file}` allowlisted static asset serving (`Cache-Control: public, max-age=3600`, or `Cache-Control: no-cache` when `debug: true` / `PHRAME_DEBUG=1`, `X-Content-Type-Options: nosniff`, `realpath()` directory confinement, and a sandboxed CSP on `image/svg+xml`)
+- Built-in XSS-hardened `|markdown` Twig filter (`MarkdownFilterProvider`) for rendering Markdown fields without `|raw`
 - Project-level template and asset overrides via `templates/site/` (`PHRAME_SITE_TEMPLATES_DIR`) and `assets/site/` (`PHRAME_SITE_ASSETS_DIR`)
 - `site.settings` configuration (`config.set`) and the conditional **Public Site Theme** switcher at `/admin/appearance` whenever `phramecms/admin` is also installed
 
@@ -133,7 +135,7 @@ a {
 }
 ```
 
-Create `templates/layout.html.twig`. `HtmlResponderInterface::html()` automatically populates `theme.id`, `theme.label`, `theme.site_name`, `theme.stylesheets`, `theme.scripts`, and `theme.variables` on every render:
+Create `templates/layout.html.twig`. `HtmlResponderInterface::html()` (and `notFound()`) automatically populates `theme.*` and `current_path` on every render:
 
 ```twig
 <!doctype html>
@@ -141,7 +143,7 @@ Create `templates/layout.html.twig`. `HtmlResponderInterface::html()` automatica
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{{ page_title }} — {{ theme.site_name }}</title>
+    <title>{{ page_title|default(theme.site_name) }} — {{ theme.site_name }}</title>
     {% for stylesheet in theme.stylesheets %}
         <link rel="stylesheet" href="{{ stylesheet }}">
     {% endfor %}
@@ -151,7 +153,9 @@ Create `templates/layout.html.twig`. `HtmlResponderInterface::html()` automatica
 </head>
 <body data-theme="{{ theme.id ?? 'none' }}">
     <header>
-        <a href="/">{{ theme.site_name }}</a>
+        <nav aria-label="Main navigation">
+            <a href="/"{{ current_path == '/' ? ' aria-current="page"' : '' }}>{{ theme.site_name }}</a>
+        </nav>
     </header>
     <main>
         {% block content %}{% endblock %}
@@ -159,6 +163,45 @@ Create `templates/layout.html.twig`. `HtmlResponderInterface::html()` automatica
 </body>
 </html>
 ```
+
+### Auto-Injected Twig Context & `strict_variables: true`
+
+Every call to `HtmlResponderInterface::html()` or `HtmlResponderInterface::notFound()` merges two base keys **before** your caller `$context` (so explicit keys in `$context` always win):
+
+| Variable | Type | Description |
+| :--- | :--- | :--- |
+| `theme.id` | `?string` | Active `SiteThemeInterface::id()`, or `null` when no site theme is active. |
+| `theme.label` | `?string` | Active `SiteThemeInterface::label()`, or `null`. |
+| `theme.site_name` | `string` | Resolved site name from `site.settings.site_name` (falling back to `ThemeModule::$defaultSiteName`). |
+| `theme.stylesheets` | `list<string>` | Active theme stylesheets plus deduplicated stylesheets from matching `SiteAssetProviderInterface` providers. |
+| `theme.scripts` | `list<string>` | Active theme scripts plus deduplicated scripts from matching `SiteAssetProviderInterface` providers. |
+| `theme.variables` | `array<string, mixed>` | Custom presentation variables returned by `SiteThemeInterface::variables()`. |
+| `current_path` | `string` | Effective request path (`$currentPath ?? '/'`), also used to match path-scoped `SiteAssetProviderInterface::pathPrefixes()`. |
+
+`TwigTemplateRenderer` always initializes Twig with `'autoescape' => 'html'` and `'strict_variables' => true`:
+
+- Referencing any undefined variable or missing array key (for example, omitting `page_title` in a controller or reading an optional field without a guard) throws `PhrameCms\Theme\Exception\TemplateException` instead of silently outputting an empty string.
+- Use defensive Twig expressions for optional values: `{{ page_title|default(theme.site_name) }}`, `{% if intro is defined and intro %}`, or `{{ theme.variables.accent|default('#0f766e') }}`.
+- Because `current_path` is always auto-injected (defaulting to `'/'`), navigation templates can safely reference `current_path` on every page — including error pages — without each controller adding `'current_path'` manually to `$context`.
+
+### Tip: Avoid `404 /favicon.ico` Console Errors with `favicon.svg`
+
+Browsers automatically request `/favicon.ico` on first page load, which logs noisy `404` responses when no icon is declared. Register a `favicon.svg` in your theme's `assets()` map and link it from `layout.html.twig`:
+
+```php
+// In EditorialSiteTheme::assets():
+'favicon.svg' => [
+    'path' => dirname(__DIR__) . '/assets/favicon.svg',
+    'contentType' => 'image/svg+xml',
+],
+```
+
+```twig
+{# Inside <head> in templates/layout.html.twig: #}
+<link rel="icon" type="image/svg+xml" href="/theme/assets/favicon.svg">
+```
+
+`StaticAssetResponder` automatically serves `image/svg+xml` assets with `X-Content-Type-Options: nosniff` and a sandboxed `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`. During local development (`PHRAME_DEBUG=1` / `ThemeModule(debug: true)`), static assets are served with `Cache-Control: no-cache` instead of `public, max-age=3600` so stylesheet and icon edits take effect immediately.
 
 Create `templates/home.html.twig` and `templates/404.html.twig`:
 
@@ -462,6 +505,7 @@ final class EditorialSiteThemeTest extends TestCase
 
 ## Related Documentation
 
+- [Building a Data-Driven Public Site](data-driven-public-site.md) — Query published entities via `EntityRepositoryInterface` + `EntityQuery`, resolve `entity_reference` relations, render `|markdown`, and wire `EntityUrlProviderInterface`.
 - [Architecture Overview](../guides/architecture.md) — Dependency waves and hexagonal Twig boundaries in `phramecms/theme`.
 - [Custom Modules Guide](../guides/custom-modules.md) — Public site theming, template override precedence, and Composer auto-discovery.
 - [Service Tags Reference](../reference/service-tags.md) — Details for `phrame.site_theme`, `phrame.site_template_namespace`, `phrame.site_asset_provider`, and `phrame.template_filter_provider`.

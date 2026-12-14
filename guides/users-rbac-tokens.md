@@ -11,6 +11,7 @@ related:
   - guide/operational-logging
   - guide/security-production
   - guide/architecture
+  - reference/env-vars
 ---
 
 # Users, RBAC, and AI Agent Tokens
@@ -127,7 +128,15 @@ Revocation stamps `revoked_at` immediately. Subsequent requests presenting that 
 
 ## Immutable Audit Trail
 
-Every `OperationBus::execute()` call — successful, replayed, dry-run, authorization-denied, or failed — emits an `AuditRecord` to `AuditLoggerInterface`, implemented by `PhrameCms\User\Audit\DatabaseAuditLogger`.
+`OperationBus::execute()` emits immutable `AuditRecord` entries to `AuditLoggerInterface`, implemented by `PhrameCms\User\Audit\DatabaseAuditLogger`.
+
+By default (`PHRAME_AUDIT_READS=0` / `Kernel::$auditReadOperations = false`), PhrameCMS unconditionally audits:
+
+- **All state-mutating operations** (`mutatesState: true`) — live, dry-run, idempotently replayed, authorization-denied, and failed
+- **All authorization denials** (`AuthorizationException`) — including denied read-only operations
+- **All execution failures** — both read-only and state-mutating operations
+
+Successful (and replayed) read-only operations (`mutatesState: false`, such as `entity.list`, `entity.get`, `config.get`, and `audit.list`) are skipped by default to avoid unnecessary database writes, SQLite lock contention, and audit-log noise on high-traffic public reads. In high-compliance deployments that must record every successful read operation as well, set `PHRAME_AUDIT_READS=1` (or pass `auditReadOperations: true` to `Kernel` / `OperationBus`). See [Environment Variables Reference](../reference/env-vars.md).
 
 Each record in `phrame_audit_log` stores:
 
