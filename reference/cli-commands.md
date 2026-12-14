@@ -88,7 +88,7 @@ List all registered `OperationBus` operations with their permissions and safety 
 
 - **Arguments**: None
 - **Options**: `--json`
-- **JSON output**: Array of `{ "name": string, "description": string, "required_permissions": string[], "mutates_state": bool, "supports_dry_run": bool }`.
+- **JSON output**: Array of `{ "name": string, "description": string, "required_permissions": string[], "mutates_state": bool, "supports_dry_run": bool, "supports_idempotency_replay": bool }`.
 
 ### `op:describe`
 
@@ -101,7 +101,7 @@ Print full metadata, permissions, input JSON Schema, and output JSON Schema for 
 - **Arguments**:
   - `operation` *(required)* — registered operation name (for example, `entity.create`).
 - **Options**: `--json`
-- **JSON output**: `{ "name", "description", "required_permissions", "mutates_state", "supports_dry_run", "input_schema", "output_schema" }`.
+- **JSON output**: `{ "name", "description", "required_permissions", "mutates_state", "supports_dry_run", "supports_idempotency_replay", "input_schema", "output_schema" }` (human-readable output also displays `Supports Idempotency Replay: yes|no`).
 
 ### `op:run`
 
@@ -120,7 +120,7 @@ Execute any registered `OperationBus` operation directly from the command line.
 | `--input` | `-i` | Yes | — | JSON object string of operation input (mutually exclusive with `--input-file`). |
 | `--input-file` | `-f` | Yes | — | Path to a JSON file containing a JSON object of operation input. |
 | `--dry-run` | — | No (flag) | `false` | Execute in dry-run preview mode when supported by the operation. |
-| `--idempotency-key` | — | Yes | — | Non-empty idempotency key for deduplicating live executions. |
+| `--idempotency-key` | — | Yes | — | Non-empty idempotency key for deduplicating live executions across requests via `DatabaseIdempotencyStore` (`phrame_idempotency_records`) with input-hash conflict detection (`IdempotencyConflictException`). Ignored for replay caching on operations declaring `OperationMetadata::$supportsIdempotencyReplay = false` (`user.create`, `user.set_password`, `agent_token.create`; inspect `supports_idempotency_replay` via `op:describe <operation> --json`). |
 | `--actor-id` | — | Yes | `cli` | Actor identifier recorded in `ExecutionContext` and audit logs. |
 | `--actor-type` | — | Yes | `human` | Actor type: `human`, `agent`, or `system` (`PhrameCms\Core\Security\ActorType`). |
 | `--scopes` | — | Yes | — | Comma-separated permission scopes granted to the CLI actor (for example, `schema.read,entity.content.article.create` or `*`). |
