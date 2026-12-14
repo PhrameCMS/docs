@@ -9,6 +9,7 @@ since_version: "0.1"
 related:
   - guide/operational-logging
   - reference/service-tags
+  - reference/content-modeling-field-types
   - reference/operations-mcp
   - reference/cli-commands
   - recipe/custom-monolog-handler-and-processor
@@ -20,8 +21,9 @@ related:
 
 This guide is the authoritative specification for authoring, securing, packaging, and testing custom modules in **PhrameCMS**. Every interface, constant, method signature, and invariant below reflects the merged contracts across `phramecms/core`, all 13 official modules (`logging`, `database`, `config`, `routing`, `theme`, `user`, `entity`, `proposal`, `form`, `api`, `mcp`, `cli`, `admin`), and `phramecms/skeleton`.
 
-For quick lookup tables of all container tags, built-in operations, CLI commands, and runtime environment variables, see:
+For quick lookup tables of all container tags, built-in field types, operations, CLI commands, and runtime environment variables, see:
 - [Service Tags Reference](../reference/service-tags.md)
+- [Content Modeling & Field Types Reference](../reference/content-modeling-field-types.md)
 - [Operations & MCP Reference](../reference/operations-mcp.md)
 - [CLI Commands Reference](../reference/cli-commands.md)
 - [Environment Variables Reference](../reference/env-vars.md)
@@ -36,7 +38,7 @@ PhrameCMS separates **declarative content modeling** from **custom PHP behavior*
 - Defining or evolving content structures via `OperationBus` operations (`./bin/phrame op:run`, MCP `tools/call`, or `/admin/schema`):
   - `entity_type.create` — create or update an entity type (for example, `content` or `catalog`)
   - `bundle.create` — create or update a bundle with default workflow state and `label_template`
-  - `field_storage.create` — define reusable field storage using the 12 built-in types (`string`, `text`, `integer`, `float`, `boolean`, `datetime`, `json`, `slug`, `url`, `email`, `color`, `entity_reference`)
+  - `field_storage.create` — define reusable field storage using the 12 built-in types (`string`, `text`, `integer`, `float`, `boolean`, `datetime`, `json`, `slug`, `url`, `email`, `color`, `entity_reference`) — see [Content Modeling & Field Types Reference](../reference/content-modeling-field-types.md) for all settings and constraints
   - `field_instance.attach` — attach fields with labels, descriptions, `required`, `default_value`, `constraints`, and `api_visible`
 - Managing editorial workflows (`draft` → `in_review` → `published` → `archived`), RBAC roles/users, scoped AI agent tokens, Admin appearance (`admin.settings`), or Git-tracked configuration sync (`config/sync/`).
 - Every config-driven entity automatically gains JSON:API endpoints (`/api/v1/content/{entity_type}/{bundle}`), OpenAPI 3.1 schema definitions, MCP tools and resources, CLI access, and `/admin/content` CRUD forms with zero PHP code.

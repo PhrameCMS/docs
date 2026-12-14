@@ -11,6 +11,8 @@ summary: "Authoritative reference of all built-in OperationBus operations, MCP J
 
 Every state-changing and queryable domain capability in PhrameCMS is implemented as an `OperationInterface` executed through `PhrameCms\Core\Operation\OperationBus`. Because `phramecms/mcp` derives its tool catalog directly from `OperationRegistry`, every built-in and custom operation is automatically exposed over CLI, MCP, and (when `mutatesState: true` and `supportsDryRun: true`) Change Proposals.
 
+> **Discovering Exact Input & Output Schemas**: Use `./bin/phrame op:describe <operation> --json` (for example, `./bin/phrame op:describe schema.apply --json` or `./bin/phrame op:describe entity.list --json`) as the authoritative way to inspect live `inputSchema`, `outputSchema`, `requiredPermissions`, and dry-run metadata for any built-in or custom operation. Over MCP, calling `tools/list` returns the same `inputSchema` JSON Schemas directly for every tool permitted by your token's scopes.
+
 ---
 
 ## Built-In `OperationBus` Operations
@@ -57,6 +59,8 @@ PhrameCMS ships **52 built-in operations** across 5 official modules (`phramecms
 | `entity.transition` | `entity_transition` | `entity.<type>.<bundle>.publish` (when targeting `published`) or `.update` (dynamic) | Yes | Yes | Transition an entity workflow state by appending an immutable revision. |
 | `entity.revisions` | `entity_revisions` | `entity.<type>.<bundle>.read` (dynamic) | No | No | Return immutable revision history for an entity ordered newest-first. |
 | `entity.references` | `entity_references` | `entity.<type>.<bundle>.read` (dynamic) | No | No | List entities that reference a target entity via `entity_reference` fields. |
+
+See [Content Modeling & Field Types Reference](./content-modeling-field-types.md) for all 12 built-in field types, storage settings, instance constraints (`unique`, `enum`, bounds, `api_visible`, `weight`), bundle `label_template` syntax, `entity.list` filter/sort operators, and a complete `schema.apply` example.
 
 ### User, RBAC, Agent Token & Audit Operations (`phramecms/user` — 15 operations)
 
