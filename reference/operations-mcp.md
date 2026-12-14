@@ -11,7 +11,7 @@ summary: "Authoritative reference of all built-in OperationBus operations, MCP J
 
 Every state-changing and queryable domain capability in PhrameCMS is implemented as an `OperationInterface` executed through `PhrameCms\Core\Operation\OperationBus`. Because `phramecms/mcp` derives its tool catalog directly from `OperationRegistry`, every built-in and custom operation is automatically exposed over CLI, MCP, and (when `mutatesState: true` and `supportsDryRun: true`) Change Proposals.
 
-> **Discovering Exact Input & Output Schemas**: Use `./bin/phrame op:describe <operation> --json` (for example, `./bin/phrame op:describe schema.apply --json` or `./bin/phrame op:describe entity.list --json`) as the authoritative way to inspect live `input_schema`, `output_schema`, `required_permissions`, `mutates_state`, and `supports_dry_run` metadata for any built-in or custom operation. Over MCP, calling `tools/list` returns the same JSON Schema under each tool's MCP-spec `inputSchema` key for every tool permitted by your token's scopes.
+> **Discovering Exact Input & Output Schemas**: Use `./bin/phrame op:describe <operation> --json` (for example, `./bin/phrame op:describe schema.apply --json` or `./bin/phrame op:describe entity.list --json`) as the authoritative way to inspect live `input_schema`, `output_schema`, `required_permissions`, `mutates_state`, `supports_dry_run`, and `supports_idempotency_replay` metadata for any built-in or custom operation. Over MCP, calling `tools/list` returns the same JSON Schema under each tool's MCP-spec `inputSchema` key for every tool permitted by your token's scopes.
 
 ---
 
@@ -21,7 +21,7 @@ All PhrameCMS-owned JSON wire payloads use canonical **`snake_case`** (`^[a-z][a
 
 - **Operation inputs, outputs & schemas**: Every built-in `OperationBus` operation and model payload emits `snake_case` keys (for example, `entity_type`, `revision_id`, `display_label`, `created_at`, `updated_at`, `created_by`, `updated_by`, `role_ids`, `token_prefix`, `on_behalf_of`, `before_hash`, `after_hash`, `applied_correlation_id`, `errors_by_path`).
 - **HTTP JSON:API & RFC 9457 Problem Details**: Resource `attributes` (`state`, `created_at`, `updated_at`, `created_by`, `updated_by`), resource `meta` (`revision_id`, `display_label`), response `meta` (`dry_run`, `snapshot_id`), and Problem Details extensions (`errors_by_path`, `allowed_methods`) all use `snake_case`.
-- **CLI `--json` envelopes**: `exit_code`, `dry_run`, `before_hash`, `after_hash`, `required_permissions`, `mutates_state`, `supports_dry_run`, `input_schema`, `output_schema`, and `errors_by_path` (see [CLI Commands Reference](./cli-commands.md)).
+- **CLI `--json` envelopes**: `exit_code`, `dry_run`, `before_hash`, `after_hash`, `required_permissions`, `mutates_state`, `supports_dry_run`, `supports_idempotency_replay`, `input_schema`, `output_schema`, and `errors_by_path` (see [CLI Commands Reference](./cli-commands.md)).
 - **MCP tool results & `phrame://` resources**: `operation`, `dry_run`, `before_hash`, `after_hash`, `actor_id`, `required_permissions`, `errors_by_path`, and all serialized domain objects use `snake_case`.
 - **Canonical configuration files (`config/sync/*.json`)**: Entity schema and configuration keys (`entity_type`, `default_state`, `label_template`, `field_name`, `default_value`, `api_visible`) use `snake_case`.
 
@@ -100,6 +100,8 @@ See [Content Modeling & Field Types Reference](./content-modeling-field-types.md
 | `agent_token.revoke` | `agent_token_revoke` | `agent_token.write` | Yes | Yes | Revoke an existing AI agent bearer token. |
 | `audit.list` | `audit_list` | `audit.read` | No | No | Query recent immutable audit log records. |
 
+> **Idempotency Replay Exclusions**: `user.create`, `user.set_password`, and `agent_token.create` intentionally declare `OperationMetadata::$supportsIdempotencyReplay = false` (`supports_idempotency_replay: false` in `op:describe`) so plaintext passwords and one-time bearer tokens are never persisted in `phrame_idempotency_records`. They omit `idempotency_key` in MCP `tools/list`.
+
 ### Change Proposal Operations (`phramecms/proposal` — 6 operations)
 
 | Operation Name | MCP Tool Name | Required Permission(s) | Mutates State | Supports Dry Run | Description |
@@ -152,10 +154,11 @@ See [Operational Logging & Diagnostics](../guides/operational-logging.md) for si
 
 - **Sanitized tool names**: `McpServer` maps canonical dotted operation names to MCP-safe tool names by replacing any character outside `[a-zA-Z0-9_-]` with `_` (maximum 64 characters, e.g., `entity.create` → `entity_create`). `tools/call` accepts both the sanitized tool name (`entity_create`) and the canonical operation name (`entity.create`).
 - **Tool annotations**: Each tool includes `annotations.readOnlyHint` (`!$mutatesState`) and `annotations.destructiveHint` (`$mutatesState`).
-- **Injected safety parameters**: For every operation with `supports_dry_run: true` (`OperationMetadata::$supportsDryRun`), `tools/list` automatically adds two optional properties to the MCP `inputSchema`:
-  - `dry_run` (`boolean`, default `false`): validate and compute diffs without persisting.
-  - `idempotency_key` (`string`, `minLength: 1`): deduplicate live execution retries.
-  `McpServer` strips `dry_run` and `idempotency_key` from tool arguments before forwarding the remaining payload to `OperationBus` inside `ExecutionContext`.
+- **Injected safety parameters**: `tools/list` injects optional safety properties into each tool's MCP `inputSchema` based on `OperationMetadata`:
+  - `dry_run` (`boolean`, default `false`): injected when `OperationMetadata::$supportsDryRun` (`supports_dry_run: true`) is `true` — validates input and computes diffs without persisting.
+  - `idempotency_key` (`string`, `minLength: 1`): injected only when `($metadata->mutatesState || $metadata->supportsDryRun) && $metadata->supportsIdempotencyReplay` is `true` — deduplicates live execution retries across HTTP, MCP, and CLI requests via `PhrameCms\Database\Idempotency\DatabaseIdempotencyStore` (`phrame_idempotency_records`, default TTL `86400`s) with canonical input-hash conflict detection (`PhrameCms\Core\Exception\IdempotencyConflictException` if a key is reused with different input).
+  - **Intentional exclusions (`supportsIdempotencyReplay: false`)**: Read-only operations (`!mutatesState && !supportsDryRun`) and credential/secret-handling operations declaring `OperationMetadata::$supportsIdempotencyReplay = false` (`user.create`, `user.set_password`, `agent_token.create`) intentionally omit `idempotency_key` in `tools/list` so plaintext passwords and one-time bearer tokens are never stored in `phrame_idempotency_records`.
+  - **`tools/call` forwarding**: `McpServer` strips `dry_run` and `idempotency_key` from tool arguments and forwards them to `OperationBus::execute()` inside `ExecutionContext` without pre-bus metadata rejection (preserving policy-before-metadata enforcement and CLI `op:run` parity); when `supportsIdempotencyReplay` is `false`, `OperationBus` safely skips idempotency lookup and persistence.
 
 ### Tool Result Envelopes & Error Codes
 
