@@ -92,13 +92,15 @@ Reusable field storages belong to an entity type (`field.storage.<entity_type>.<
 Setting `"settings": {"indexed": true}` populates typed rows in `phrame_entity_field_index` (`value_string`, `value_int`, `value_float`, `value_bool`) so `entity.list` can compile SQL `WHERE` / `ORDER BY` queries via `SqlEntityQueryPlanner` instead of falling back to in-memory PHP evaluation.
 
 - **Indexable types**: `string`, `slug`, `url`, `email`, `color`, `datetime`, `entity_reference`, `integer`, `float`, `boolean` (`text` and `json` are not indexed).
-- **255-character bound**: For `string`, `slug`, `url`, and `email` (`ConfigEntitySchemaRegistry::BOUNDED_INDEXED_STRING_TYPES`), enabling `indexed: true` requires a compiled `maxLength <= 255` (`ConfigEntitySchemaRegistry::MAX_INDEXED_STRING_LENGTH`). Because `string` defaults to `maxLength: 255`, it qualifies automatically unless overridden above `255`; `slug`, `url`, and `email` require an explicit `maxLength <= 255` in `settings` or `constraints`.
+- **255-character bound**: For `string`, `slug`, `url`, and `email` (`ConfigEntitySchemaRegistry::BOUNDED_INDEXED_STRING_TYPES`), enabling `indexed: true` requires a compiled `maxLength <= 255` (`ConfigEntitySchemaRegistry::MAX_INDEXED_STRING_LENGTH`). Because `string` defaults to `maxLength: 255`, it qualifies automatically unless overridden above `255`; `slug`, `url`, and `email` require an explicit `maxLength <= 255` in storage `settings` (validated when saving the field storage), and any per-bundle `constraints.maxLength` override must also remain `<= 255`.
 
 ---
 
 ## Field Instance Options & `constraints` (`field_instance.attach` / `schema.apply`)
 
 Field instances attach an existing field storage to a specific bundle (`field.instance.<entity_type>.<bundle>.<field_name>`).
+
+> **Standalone `field_instance.attach` vs. `schema.apply`**: When calling `field_instance.attach` directly, pass top-level `entity_type` and `field_name` (both required) alongside the options below. Inside `schema.apply`, each entry in `fields[].instances[]` inherits `entity_type` and `field_name` from its parent `fields[]` object.
 
 | Option | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
@@ -431,7 +433,7 @@ Each item in `sort` is a strict object (`additionalProperties: false`):
   --json
 ```
 
-A successful live execution returns this `OperationResult::$data` payload (nested under `"data"` in `./bin/phrame op:run --json` output, and returned in `content[0].text` over MCP `tools/call`):
+A successful live execution returns this `OperationResult::$data` payload (nested under `"data"` in both `./bin/phrame op:run --json` output and the JSON envelope inside MCP `tools/call` `content[0].text`; note that `McpServer` strips the duplicate `"diff"` key from `"data"` on live mutating calls and hoists `"diff"` to the top-level envelope on `dry_run: true`):
 
 ```json
 {
@@ -448,7 +450,8 @@ A successful live execution returns this `OperationResult::$data` payload (neste
       "entity.bundle.taxonomy.tag",
       "entity.bundle.content.article",
       "field.storage.taxonomy.name",
-      "field.instance.taxonomy.tag.name"
+      "field.instance.taxonomy.tag.name",
+      "..."
     ],
     "updated": [],
     "unchanged": []
