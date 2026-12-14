@@ -24,12 +24,12 @@ Both entrypoints load `.env` via `App\EnvLoader::load()`, construct `App\AppConf
 
 - Disables interactive prompts and ANSI color decoration.
 - Emits a single strictly valid JSON document to `stdout`.
-- On unhandled exceptions or non-zero exits without output, `CliApplication::run()` emits a standardized JSON error envelope:
+- On unhandled exceptions or non-zero exits without output, `CliApplication::run()` emits a standardized `snake_case` JSON error envelope (see [JSON Key-Casing Convention](./operations-mcp.md#json-key-casing-convention)):
 
 ```json
 {
   "ok": false,
-  "exitCode": 2,
+  "exit_code": 2,
   "error": {
     "code": "validation_error",
     "type": "PhrameCms\\Core\\Exception\\ValidationException",
@@ -37,14 +37,14 @@ Both entrypoints load `.env` via `App\EnvLoader::load()`, construct `App\AppConf
     "validation": {
       "message": "Operation input JSON must decode to a JSON object.",
       "errors": [],
-      "errorsByPath": {}
+      "errors_by_path": {}
     }
   }
 }
 ```
 
-- When `AuthorizationException` is thrown, `error.requiredPermissions` is also included.
-- Commands that return structured failure responses directly (such as `user:login` and `user:password`) emit `{ "ok": false, "exitCode": <int>, "error": { "code": "<label>", "message": "<detail>" } }`.
+- When `AuthorizationException` is thrown, `error.required_permissions` is also included.
+- Commands that return structured failure responses directly (such as `user:login` and `user:password`) emit `{ "ok": false, "exit_code": <int>, "error": { "code": "<label>", "type": "<type>", "message": "<detail>" } }`.
 
 ---
 
@@ -88,7 +88,7 @@ List all registered `OperationBus` operations with their permissions and safety 
 
 - **Arguments**: None
 - **Options**: `--json`
-- **JSON output**: Array of `{ "name": string, "description": string, "requiredPermissions": string[], "mutatesState": bool, "supportsDryRun": bool }`.
+- **JSON output**: Array of `{ "name": string, "description": string, "required_permissions": string[], "mutates_state": bool, "supports_dry_run": bool }`.
 
 ### `op:describe`
 
@@ -101,7 +101,7 @@ Print full metadata, permissions, input JSON Schema, and output JSON Schema for 
 - **Arguments**:
   - `operation` *(required)* — registered operation name (for example, `entity.create`).
 - **Options**: `--json`
-- **JSON output**: `{ "name", "description", "requiredPermissions", "mutatesState", "supportsDryRun", "inputSchema", "outputSchema" }`.
+- **JSON output**: `{ "name", "description", "required_permissions", "mutates_state", "supports_dry_run", "input_schema", "output_schema" }`.
 
 ### `op:run`
 
@@ -132,12 +132,12 @@ Execute any registered `OperationBus` operation directly from the command line.
 {
   "ok": true,
   "operation": "entity.schema",
-  "dryRun": false,
+  "dry_run": false,
   "target": null,
   "data": {},
   "diff": null,
-  "beforeHash": null,
-  "afterHash": null,
+  "before_hash": null,
+  "after_hash": null,
   "meta": {}
 }
 ```

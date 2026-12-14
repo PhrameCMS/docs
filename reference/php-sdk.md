@@ -55,15 +55,15 @@ Namespace: `PhrameCms\Sdk\Contract\ContentClientInterface` (implemented by `Phra
 
 | Method | HTTP Mapping | Return Type | Notes |
 | :--- | :--- | :--- | :--- |
-| `list(string $entityType, string $bundle, ?ContentQuery $query = null)` | `GET /api/v1/content/{entityType}/{bundle}` | `ResourceCollection` | Applies filters, sort, pagination, sparse fieldsets, and includes from `$query`. |
-| `iterateAll(string $entityType, string $bundle, ?ContentQuery $query = null)` | Repeated `GET /api/v1/content/{entityType}/{bundle}` | `Generator<int, ResourceObject>` | Lazily advances `page[offset]` from `$query->getOffset() ?? 0` until all `meta->total` items are yielded. |
-| `get(string $entityType, string $bundle, string $id, ?ContentQuery $query = null)` | `GET /api/v1/content/{entityType}/{bundle}/{id}` | `ResourceObject` | Throws `NotFoundException` on `404`. |
-| `findOneBy(string $entityType, string $bundle, array $filters, ?ContentQuery $query = null)` | `GET /api/v1/content/{entityType}/{bundle}` | `?ResourceObject` | Merges `$filters`, sets `limit(1)`, and returns `$collection->items[0] ?? null`. |
-| `create(string $entityType, string $bundle, array $fields, ?string $state = null, ?string $id = null, ?string $logMessage = null, bool $dryRun = false, ?string $idempotencyKey = null)` | `POST /api/v1/content/{entityType}/{bundle}` | `MutationResult` | Sends JSON:API `{ data: { type, id?, attributes }, meta?: { log_message } }`; adds `?dry_run=true` and `Idempotency-Key` when provided. |
-| `update(string $entityType, string $bundle, string $id, array $fields, ?string $logMessage = null, bool $dryRun = false, ?string $idempotencyKey = null)` | `PATCH /api/v1/content/{entityType}/{bundle}/{id}` | `MutationResult` | Partial field update; sends `meta.log_message` when `$logMessage !== null`. |
-| `delete(string $entityType, string $bundle, string $id, bool $dryRun = false, ?string $idempotencyKey = null)` | `DELETE /api/v1/content/{entityType}/{bundle}/{id}` | `MutationResult` | Deletes entity (or previews deletion when `$dryRun` is `true`). |
-| `revisions(string $entityType, string $bundle, string $id)` | `GET /api/v1/content/{entityType}/{bundle}/{id}/revisions` | `list<RevisionRecord>` | Returns immutable revision history. |
-| `transition(string $entityType, string $bundle, string $id, string $targetState, ?string $logMessage = null, bool $dryRun = false, ?string $idempotencyKey = null)` | `POST /api/v1/content/{entityType}/{bundle}/{id}/transitions` | `MutationResult` | Sends `{ data: { type, id, attributes: { state, log_message? } } }`. |
+| `list(string $entityType, string $bundle, ?ContentQuery $query = null)` | `GET /api/v1/content/{entity_type}/{bundle}` | `ResourceCollection` | Applies filters, sort, pagination, sparse fieldsets, and includes from `$query`. |
+| `iterateAll(string $entityType, string $bundle, ?ContentQuery $query = null)` | Repeated `GET /api/v1/content/{entity_type}/{bundle}` | `Generator<int, ResourceObject>` | Lazily advances `page[offset]` from `$query->getOffset() ?? 0` until all `meta->total` items are yielded. |
+| `get(string $entityType, string $bundle, string $id, ?ContentQuery $query = null)` | `GET /api/v1/content/{entity_type}/{bundle}/{id}` | `ResourceObject` | Throws `NotFoundException` on `404`. |
+| `findOneBy(string $entityType, string $bundle, array $filters, ?ContentQuery $query = null)` | `GET /api/v1/content/{entity_type}/{bundle}` | `?ResourceObject` | Merges `$filters`, sets `limit(1)`, and returns `$collection->items[0] ?? null`. |
+| `create(string $entityType, string $bundle, array $fields, ?string $state = null, ?string $id = null, ?string $logMessage = null, bool $dryRun = false, ?string $idempotencyKey = null)` | `POST /api/v1/content/{entity_type}/{bundle}` | `MutationResult` | Sends JSON:API `{ data: { type, id?, attributes }, meta?: { log_message } }`; adds `?dry_run=true` and `Idempotency-Key` when provided. |
+| `update(string $entityType, string $bundle, string $id, array $fields, ?string $logMessage = null, bool $dryRun = false, ?string $idempotencyKey = null)` | `PATCH /api/v1/content/{entity_type}/{bundle}/{id}` | `MutationResult` | Partial field update; sends `meta.log_message` when `$logMessage !== null`. |
+| `delete(string $entityType, string $bundle, string $id, bool $dryRun = false, ?string $idempotencyKey = null)` | `DELETE /api/v1/content/{entity_type}/{bundle}/{id}` | `MutationResult` | Deletes entity (or previews deletion when `$dryRun` is `true`). |
+| `revisions(string $entityType, string $bundle, string $id)` | `GET /api/v1/content/{entity_type}/{bundle}/{id}/revisions` | `list<RevisionRecord>` | Returns immutable revision history. |
+| `transition(string $entityType, string $bundle, string $id, string $targetState, ?string $logMessage = null, bool $dryRun = false, ?string $idempotencyKey = null)` | `POST /api/v1/content/{entity_type}/{bundle}/{id}/transitions` | `MutationResult` | Sends `{ data: { type, id, attributes: { state, log_message? } } }`. |
 
 ### `ConfigClientInterface`
 
@@ -84,8 +84,8 @@ Namespace: `PhrameCms\Sdk\Contract\SchemaClientInterface` (implemented by `Phram
 | Method | HTTP Mapping | Return Type | Notes |
 | :--- | :--- | :--- | :--- |
 | `index()` | `GET /api/v1/schema` | `list<BundleSchema>` | Lists compiled JSON Schemas for all entity types and bundles. |
-| `entityType(string $entityType)` | `GET /api/v1/schema/entities/{entityType}` | `list<BundleSchema>` | Lists compiled bundle schemas for one entity type. |
-| `bundle(string $entityType, string $bundle)` | `GET /api/v1/schema/entities/{entityType}/{bundle}` | `BundleSchema` | Fetches compiled JSON Schema for a single bundle. |
+| `entityType(string $entityType)` | `GET /api/v1/schema/entities/{entity_type}` | `list<BundleSchema>` | Lists compiled bundle schemas for one entity type. |
+| `bundle(string $entityType, string $bundle)` | `GET /api/v1/schema/entities/{entity_type}/{bundle}` | `BundleSchema` | Fetches compiled JSON Schema for a single bundle. |
 | `openApi()` | `GET /api/v1/openapi.json` | `array<string, mixed>` | Requests `Accept: application/json`; public endpoint on PhrameCMS. |
 
 ### `HttpTransportInterface` & `ResponseData`
@@ -124,6 +124,8 @@ Getters: `getFilters()`, `getSort()`, `getLimit()`, `getOffset()`, `getSparseFie
 
 ## Readonly Model DTOs (`PhrameCms\Sdk\Model\*`)
 
+> **PHP `camelCase` DTOs vs. `snake_case` JSON wire keys**: SDK DTO properties and helper methods use idiomatic PHP `camelCase` (for example, `$resource->createdAt()`, `$revision->revisionId`, `$mutation->dryRun`), while PhrameCMS JSON:API responses and RFC 9457 Problem Details extensions use canonical `snake_case` keys on the wire (`created_at`, `updated_at`, `created_by`, `updated_by`, `revision_id`, `display_label`, `dry_run`, `snapshot_id`, `errors_by_path`, `allowed_methods`). See [JSON Key-Casing Convention](./operations-mcp.md#json-key-casing-convention).
+
 ### Content Models
 
 | Class | Public Readonly Properties | Helper Methods |
@@ -154,7 +156,7 @@ Getters: `getFilters()`, `getSort()`, `getLimit()`, `getOffset()`, `getSparseFie
 
 | Class | Public Readonly Properties | Notes |
 | :--- | :--- | :--- |
-| `PhrameCms\Sdk\Problem\ProblemDetails` | `string $type`, `string $title`, `int $status`, `?string $detail = null`, `?string $instance = null`, `list<ValidationIssue> $errors = []`, `?string $correlationId = null`, `array<string, mixed> $extensions = []` | `fromArray(array $payload, int $fallbackStatus, ?string $correlationId = null): self`, `fallback(int $status, ?string $detail = null, ?string $correlationId = null): self`, `defaultTitle(int $status): string`. Unknown RFC 9457 keys are preserved in `$extensions`. |
+| `PhrameCms\Sdk\Problem\ProblemDetails` | `string $type`, `string $title`, `int $status`, `?string $detail = null`, `?string $instance = null`, `list<ValidationIssue> $errors = []`, `?string $correlationId = null`, `array<string, mixed> $extensions = []` | `fromArray(array $payload, int $fallbackStatus, ?string $correlationId = null): self`, `fallback(int $status, ?string $detail = null, ?string $correlationId = null): self`, `defaultTitle(int $status): string`. Unknown RFC 9457 keys (including PhrameCMS `snake_case` extensions such as `errors_by_path` and `allowed_methods`) are preserved in `$extensions`. |
 | `PhrameCms\Sdk\Problem\ValidationIssue` | `string $path`, `string $message`, `?string $rule = null` | Parsed from RFC 9457 `errors[]` items (`rule` or `keyword` key). |
 
 ### Exception Hierarchy & HTTP Status Mapping

@@ -12,6 +12,8 @@ summary: "Authoritative reference for all 12 built-in field types, storage setti
 PhrameCMS models content declaratively through `phramecms/entity` configuration definitions: **Entity Types**, **Bundles**, reusable **Field Storages**, and per-bundle **Field Instances**. Every bundle compiles dynamically to a JSON Schema 2020-12 contract (`PhrameCms\Entity\Schema\BundleSchemaCompiler`) used for entity validation, JSON:API OpenAPI 3.1 generation, MCP `phrame://schema/entities`, and `/admin/content` forms.
 
 > **Custom PHP Field Types & Widgets**: This reference covers built-in declarative modeling. To author a custom PHP `FieldTypeInterface` (`phrame.field_type`) or shared `FieldFormWidgetInterface` (`phrame.field_widget`), see [Custom Field Type and Form Widget](../cookbook/custom-field-type-and-widget.md).
+>
+> **Key casing**: All PhrameCMS-owned schema definition and operation keys use `snake_case` (`entity_type`, `default_state`, `label_template`, `field_name`, `default_value`, `api_visible`, `target_entity_type`, `target_bundles`, `allowed_schemes`), while JSON Schema Draft 2020-12 validation keywords (`minLength`, `maxLength`, `minItems`, `maxItems`, `additionalProperties`) are preserved verbatim per spec. See [JSON Key-Casing Convention](./operations-mcp.md#json-key-casing-convention).
 
 ---
 
@@ -194,7 +196,7 @@ When `"api_visible": false` is set on a field instance, `PhrameCms\Api\Support\F
 | `entity_type` | `string` | *(required)* | Entity type machine name. |
 | `bundle` | `string` | *(required)* | Bundle machine name. |
 | `state` | `string` | *(all permitted)* | Optional workflow state filter (`draft`, `in_review`, `published`, `archived`). Actors holding only `.read_published` are restricted to `published`. |
-| `filters` | `object` | `{}` | Map of field names or base columns (`id`, `entity_type`, `bundle`, `revision_id`, `state`, `created_at`, `updated_at`, `created_by`, `updated_by`, or their camelCase equivalents) to filter conditions. |
+| `filters` | `object` | `{}` | Map of field names or canonical `snake_case` base columns (`id`, `entity_type`, `bundle`, `revision_id`, `state`, `created_at`, `updated_at`, `created_by`, `updated_by`; legacy camelCase aliases are also accepted) to filter conditions. |
 | `sort` | `array` | `[]` | Ordered list of sort clauses (`{ "field": string, "direction"?: "asc" \| "desc" }`). |
 | `limit` | `integer` | `50` | Page size (`1`–`500`). |
 | `offset` | `integer` | `0` | Zero-based pagination offset (`>= 0`). |

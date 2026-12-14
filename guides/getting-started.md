@@ -193,6 +193,51 @@ curl -fsS -X POST "http://127.0.0.1:8080/api/v1/content/content/article" \
   }'
 ```
 
+A `201 Created` JSON:API response uses canonical `snake_case` keys across all PhrameCMS-owned attributes and metadata (`created_at`, `updated_at`, `created_by`, `updated_by`, `revision_id`, `display_label`, `dry_run`; see [JSON Key-Casing Convention](../reference/operations-mcp.md#json-key-casing-convention)):
+
+```json
+{
+  "data": {
+    "type": "content--article",
+    "id": "ent_01j...",
+    "attributes": {
+      "title": "Hello PhrameCMS",
+      "state": "draft",
+      "created_at": "2026-05-01T10:00:00+00:00",
+      "updated_at": "2026-05-01T10:00:00+00:00",
+      "created_by": "tok_...",
+      "updated_by": "tok_..."
+    },
+    "meta": {
+      "revision_id": "rev_01j...",
+      "display_label": "Hello PhrameCMS"
+    }
+  },
+  "meta": {
+    "dry_run": false,
+    "diff": {
+      "before": null,
+      "after": {
+        "id": "ent_01j...",
+        "entity_type": "content",
+        "bundle": "article",
+        "revision_id": "rev_01j...",
+        "state": "draft",
+        "display_label": "Hello PhrameCMS",
+        "fields": { "title": "Hello PhrameCMS" },
+        "created_at": "2026-05-01T10:00:00+00:00",
+        "updated_at": "2026-05-01T10:00:00+00:00",
+        "created_by": "tok_...",
+        "updated_by": "tok_..."
+      }
+    }
+  },
+  "links": {
+    "self": "/api/v1/content/content/article/ent_01j..."
+  }
+}
+```
+
 ## 5. Make Your First MCP Calls
 
 PhrameCMS exposes registered `OperationBus` operations as MCP tools (with dots sanitized to underscores, e.g. `auth.whoami` → `auth_whoami`, `entity.schema` → `entity_schema`) and read-only state as `phrame://` MCP resources. Both transports enforce deny-by-default authentication via `TokenAuthenticatorInterface` and filter visible tools with `RbacPolicyEnforcer::canDiscover()`.

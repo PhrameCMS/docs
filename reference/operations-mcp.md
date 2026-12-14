@@ -11,7 +11,25 @@ summary: "Authoritative reference of all built-in OperationBus operations, MCP J
 
 Every state-changing and queryable domain capability in PhrameCMS is implemented as an `OperationInterface` executed through `PhrameCms\Core\Operation\OperationBus`. Because `phramecms/mcp` derives its tool catalog directly from `OperationRegistry`, every built-in and custom operation is automatically exposed over CLI, MCP, and (when `mutatesState: true` and `supportsDryRun: true`) Change Proposals.
 
-> **Discovering Exact Input & Output Schemas**: Use `./bin/phrame op:describe <operation> --json` (for example, `./bin/phrame op:describe schema.apply --json` or `./bin/phrame op:describe entity.list --json`) as the authoritative way to inspect live `inputSchema`, `outputSchema`, `requiredPermissions`, and dry-run metadata for any built-in or custom operation. Over MCP, calling `tools/list` returns the same `inputSchema` JSON Schemas directly for every tool permitted by your token's scopes.
+> **Discovering Exact Input & Output Schemas**: Use `./bin/phrame op:describe <operation> --json` (for example, `./bin/phrame op:describe schema.apply --json` or `./bin/phrame op:describe entity.list --json`) as the authoritative way to inspect live `input_schema`, `output_schema`, `required_permissions`, `mutates_state`, and `supports_dry_run` metadata for any built-in or custom operation. Over MCP, calling `tools/list` returns the same JSON Schema under each tool's MCP-spec `inputSchema` key for every tool permitted by your token's scopes.
+
+---
+
+## JSON Key-Casing Convention
+
+All PhrameCMS-owned JSON wire payloads use canonical **`snake_case`** (`^[a-z][a-z0-9_]*$`) across every transport and storage surface:
+
+- **Operation inputs, outputs & schemas**: Every built-in `OperationBus` operation and model payload emits `snake_case` keys (for example, `entity_type`, `revision_id`, `display_label`, `created_at`, `updated_at`, `created_by`, `updated_by`, `role_ids`, `token_prefix`, `on_behalf_of`, `before_hash`, `after_hash`, `applied_correlation_id`, `errors_by_path`).
+- **HTTP JSON:API & RFC 9457 Problem Details**: Resource `attributes` (`state`, `created_at`, `updated_at`, `created_by`, `updated_by`), resource `meta` (`revision_id`, `display_label`), response `meta` (`dry_run`, `snapshot_id`), and Problem Details extensions (`errors_by_path`, `allowed_methods`) all use `snake_case`.
+- **CLI `--json` envelopes**: `exit_code`, `dry_run`, `before_hash`, `after_hash`, `required_permissions`, `mutates_state`, `supports_dry_run`, `input_schema`, `output_schema`, and `errors_by_path` (see [CLI Commands Reference](./cli-commands.md)).
+- **MCP tool results & `phrame://` resources**: `operation`, `dry_run`, `before_hash`, `after_hash`, `actor_id`, `required_permissions`, `errors_by_path`, and all serialized domain objects use `snake_case`.
+- **Canonical configuration files (`config/sync/*.json`)**: Entity schema and configuration keys (`entity_type`, `default_state`, `label_template`, `field_name`, `default_value`, `api_visible`) use `snake_case`.
+
+**Preserved external specification keys & boundaries:**
+
+- **External protocol & schema specs**: Keys defined by external standards are preserved verbatim — MCP JSON-RPC 2.0 protocol keys (`protocolVersion`, `serverInfo`, `inputSchema`, `isError`, `mimeType`, `readOnlyHint`, `destructiveHint`), MCP client configuration (`mcpServers`), JSON Schema Draft 2020-12 keywords (`minLength`, `maxLength`, `minItems`, `maxItems`, `additionalProperties`, `uniqueItems`), and OpenAPI 3.1 keywords (`operationId`, `requestBody`).
+- **Freeform user data**: User-authored keys inside `json` field values or custom configuration blobs are never rewritten at runtime.
+- **PHP APIs**: PHP class properties, method names, and constructor parameters (including `phramecms/php-sdk` DTOs) remain idiomatic PHP `camelCase`.
 
 ---
 
@@ -19,7 +37,7 @@ Every state-changing and queryable domain capability in PhrameCMS is implemented
 
 PhrameCMS ships **52 built-in operations** across 5 official modules (`phramecms/config`, `phramecms/entity`, `phramecms/user`, `phramecms/proposal`, `phramecms/logging`).
 
-> **Dynamic / Scoped Permissions**: Operations whose static `requiredPermissions` is empty (`[]`) enforce fine-grained target permissions inside `execute()` (for example, `config.<name>.read` or `entity.<type>.<bundle>.update`) and declare `discoveryPermissionPatterns` so `McpServer` (`tools/list`) still hides them from actors without matching scopes.
+> **Dynamic / Scoped Permissions**: Operations whose static `required_permissions` (`OperationMetadata::$requiredPermissions`) is empty (`[]`) enforce fine-grained target permissions inside `execute()` (for example, `config.<name>.read` or `entity.<type>.<bundle>.update`) and declare `OperationMetadata::$discoveryPermissionPatterns` so `McpServer` (`tools/list`) still hides them from actors without matching scopes.
 
 ### Configuration Operations (`phramecms/config` — 9 operations)
 
@@ -134,17 +152,65 @@ See [Operational Logging & Diagnostics](../guides/operational-logging.md) for si
 
 - **Sanitized tool names**: `McpServer` maps canonical dotted operation names to MCP-safe tool names by replacing any character outside `[a-zA-Z0-9_-]` with `_` (maximum 64 characters, e.g., `entity.create` → `entity_create`). `tools/call` accepts both the sanitized tool name (`entity_create`) and the canonical operation name (`entity.create`).
 - **Tool annotations**: Each tool includes `annotations.readOnlyHint` (`!$mutatesState`) and `annotations.destructiveHint` (`$mutatesState`).
-- **Injected safety parameters**: For every operation with `supportsDryRun: true`, `tools/list` automatically adds two optional properties to `inputSchema`:
+- **Injected safety parameters**: For every operation with `supports_dry_run: true` (`OperationMetadata::$supportsDryRun`), `tools/list` automatically adds two optional properties to the MCP `inputSchema`:
   - `dry_run` (`boolean`, default `false`): validate and compute diffs without persisting.
   - `idempotency_key` (`string`, `minLength: 1`): deduplicate live execution retries.
   `McpServer` strips `dry_run` and `idempotency_key` from tool arguments before forwarding the remaining payload to `OperationBus` inside `ExecutionContext`.
 
-### Error Codes & Tool Error Envelopes
+### Tool Result Envelopes & Error Codes
+
+Successful `tools/call` executions return `result.isError: false` with a `snake_case` JSON object inside `result.content[0].text` containing `operation`, `dry_run`, and `data` (plus optional `diff`, `target`, `before_hash`, `after_hash`, and `meta`):
+
+```json
+{
+  "operation": "entity.get",
+  "dry_run": false,
+  "data": {
+    "entity": {
+      "id": "ent_01j...",
+      "entity_type": "content",
+      "bundle": "article",
+      "revision_id": "rev_01j...",
+      "state": "published",
+      "display_label": "Hello PhrameCMS",
+      "fields": {
+        "title": "Hello PhrameCMS"
+      },
+      "created_at": "2026-05-01T10:00:00+00:00",
+      "updated_at": "2026-05-01T10:00:00+00:00",
+      "created_by": "usr_admin",
+      "updated_by": "usr_admin"
+    }
+  }
+}
+```
 
 Domain errors during `tools/call` return a JSON-RPC success frame with `result.isError: true` and a structured JSON error object in `result.content[0].text`:
-- `authorization_denied` (`AuthorizationException`) — includes `operation`, `actor_id`, `required_permissions`.
-- `validation_failed` (`ValidationException`) — includes `operation`, `errors`, `errorsByPath`.
+- `authorization_denied` (`AuthorizationException`) — includes `operation`, `message`, `actor_id`, `required_permissions`.
+- `validation_failed` (`ValidationException`) — includes `operation`, `message`, `errors`, `errors_by_path`.
 - `operation_failed` (`CoreException`) — includes `operation`, `exception`, `message`.
+
+Example `validation_failed` payload inside `result.content[0].text`:
+
+```json
+{
+  "error": "validation_failed",
+  "message": "Input validation failed for operation entity.create.",
+  "operation": "entity.create",
+  "errors": [
+    {
+      "path": "/fields/title",
+      "message": "The required property 'title' is missing.",
+      "keyword": "required"
+    }
+  ],
+  "errors_by_path": {
+    "/fields/title": ["The required property 'title' is missing."]
+  }
+}
+```
+
+*(Resource validation failures during `resources/read` likewise include `uri`, `errors`, and `errors_by_path` in the JSON-RPC `-32602` error `data` object.)*
 
 Protocol and resource errors return standard JSON-RPC error objects:
 
