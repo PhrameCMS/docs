@@ -10,6 +10,7 @@ related:
   - guide/architecture
   - guide/users-rbac-tokens
   - guide/configuration-sync
+  - reference/content-modeling-field-types
 ---
 
 # Getting Started
@@ -143,7 +144,7 @@ Before querying `/api/v1/content/content/article`, create the `content` entity t
 }'
 ```
 
-> **Note:** `op:run` defaults to empty scopes (deny-by-default), so `--scopes=schema.modify` is required. Add `--dry-run` to preview the diff before applying; re-running the command is idempotent and reports `"changed": false` once the schema is already in place.
+> **Note:** `op:run` defaults to empty scopes (deny-by-default), so `--scopes=schema.modify` is required. Add `--dry-run` to preview the diff before applying; re-running the command is idempotent and reports `"changed": false` once the schema is already in place. For all 12 built-in field types, settings, validation constraints, `label_template` syntax, and `entity.list` filter/sort operators, see [Content Modeling & Field Types Reference](../reference/content-modeling-field-types.md).
 
 ### Public OpenAPI 3.1 Specification
 
