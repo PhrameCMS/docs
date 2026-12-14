@@ -63,11 +63,21 @@ composer serve
 
 ### Option B: Optional Local Docker Stack (`docker-dev/`)
 
+A `.env` file is **optional** for the default SQLite Docker stack: `./bin/dev up -d` works out of the box using the defaults in `docker-dev/compose.yaml` (`PHRAME_DSN=sqlite:/app/var/phrame.sqlite`, bound to `127.0.0.1:8080`).
+
 Start the default 2-container stack (`nginx` + `php`, backed by SQLite at `var/phrame.sqlite`):
 
 ```bash
 ./bin/dev up -d
 ```
+
+If port `8080` is already in use on your host, create a `.env` file (or copy `.env.example`) and set `PHRAME_HTTP_PORT`:
+
+```dotenv
+PHRAME_HTTP_PORT=8081
+```
+
+Whenever `.env` exists in the project root, `./bin/dev` automatically passes `--env-file .env` to `docker compose`. Re-run `./bin/dev up -d` after changing `PHRAME_HTTP_PORT`, and replace `8080` with your chosen port in the URLs below (see [Environment Variables Reference](../reference/env-vars.md) for all supported variables).
 
 To test against PostgreSQL or MariaDB locally instead, pass a database overlay flag:
 
@@ -188,6 +198,8 @@ PhrameCMS exposes registered `OperationBus` operations as MCP tools (with dots s
 
 ### Option A: Streamable HTTP MCP (`POST /mcp`)
 
+> **Recommended for Docker users without host PHP 8.5:** Streamable HTTP MCP connects directly to `POST http://127.0.0.1:8080/mcp` through the running Docker stack (`nginx` → `php`), requiring no PHP installation on your host machine.
+
 Send JSON-RPC 2.0 requests to `POST /mcp` with your Bearer Agent Token:
 
 ```bash
@@ -206,6 +218,8 @@ curl -fsS -X POST http://127.0.0.1:8080/mcp \
 
 ### Option B: Stdio MCP (`./bin/phrame-mcp`)
 
+#### Bare PHP 8.5 on Host
+
 Configure your MCP client (IDE or desktop agent) to launch `./bin/phrame-mcp` with `PHRAME_MCP_TOKEN` (or `--token=<AGENT_TOKEN>`):
 
 ```json
@@ -220,6 +234,36 @@ Configure your MCP client (IDE or desktop agent) to launch `./bin/phrame-mcp` wi
   }
 }
 ```
+
+#### Docker Stack Without Host PHP 8.5 (`./bin/dev exec -T`)
+
+If your MCP client requires Stdio transport and you do not have PHP 8.5 on the host (make sure the Docker stack is running with `./bin/dev up -d`), wrap `./bin/phrame-mcp` through `./bin/dev exec -T` (`-T` disables pseudo-TTY allocation so `stdout` stays clean for newline-delimited JSON-RPC 2.0 framing):
+
+```bash
+./bin/dev exec -T -e PHRAME_MCP_TOKEN=<AGENT_TOKEN> php ./bin/phrame-mcp
+```
+
+In your MCP client configuration (`./bin/dev` resolves the project root from its own path, so invoking it by absolute path works from any working directory):
+
+```json
+{
+  "mcpServers": {
+    "phramecms": {
+      "command": "/path/to/my-phrame-site/bin/dev",
+      "args": [
+        "exec",
+        "-T",
+        "-e",
+        "PHRAME_MCP_TOKEN=<AGENT_TOKEN>",
+        "php",
+        "./bin/phrame-mcp"
+      ]
+    }
+  }
+}
+```
+
+> **Tip:** To avoid passing the token in process arguments (`-e PHRAME_MCP_TOKEN=...`), you can alternatively store `PHRAME_MCP_TOKEN=<AGENT_TOKEN>` in your gitignored `.env` file (which `bin/phrame-mcp` loads inside the container) and omit `-e PHRAME_MCP_TOKEN=<AGENT_TOKEN>` from `args`, or use **Option A: Streamable HTTP MCP** above.
 
 If the token is missing, invalid, expired, or revoked, `App\Mcp\StdioRunner` writes a diagnostic message to `stderr` (keeping `stdout` clean for JSON-RPC framing) and exits with code `3` (`ExitCode::AuthorizationDenied`).
 
