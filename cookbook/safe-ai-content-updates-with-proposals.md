@@ -4,7 +4,7 @@ slug: safe-ai-content-updates-with-proposals
 category: ai-workflows
 difficulty: intermediate
 weight: 60
-summary: "Give an AI agent a propose.*-scoped token with zero live write permission, stage entity.update proposals over MCP, detect stale beforeHash conflicts, and review or approve changes in /admin/proposals."
+summary: "Give an AI agent a propose.*-scoped token with zero live write permission, stage entity.update proposals over MCP, detect stale before_hash conflicts, and review or approve changes in /admin/proposals."
 prerequisites: "A running PhrameCMS instance with phramecms/proposal enabled and an existing content/article entity."
 packages_used:
   - phramecms/proposal
@@ -23,7 +23,7 @@ related:
 
 When giving an AI coding or editorial agent access to production content, you want the agent to read existing articles, validate proposed edits against your live bundle JSON Schema, and compute an exact diff — **without ever being able to write live content or approve its own changes**.
 
-This recipe walks through the complete workflow using `propose.*` scopes, MCP `proposal_create`, optimistic `beforeHash` conflict detection, and human review in `/admin/proposals` or `./bin/phrame op:run proposal.approve`.
+This recipe walks through the complete workflow using `propose.*` scopes, MCP `proposal_create`, optimistic `before_hash` conflict detection, and human review in `/admin/proposals` or `./bin/phrame op:run proposal.approve`.
 
 ---
 
@@ -51,7 +51,7 @@ Grant the agent read scopes, `proposal.create`, `proposal.read`, and **only** `p
 Because the token holds `propose.entity.content.article.update` (and not `entity.content.article.update`):
 
 - Any direct call to `entity_update` (or `PATCH /api/v1/content/content/article/{id}`) fails with `authorization_denied` / HTTP `403`.
-- Calling `proposal_create` with `"operation": "entity.update"` succeeds: `ProposalCreateOperation` wraps the agent in `PhrameCms\Proposal\Security\ProposalPreviewActor` **exclusively** for a single `dryRun: true` simulation, validates the fields against the compiled bundle JSON Schema, records the exact `diff`, `beforeHash`, and `afterHash`, and stores a `pending` proposal (`prop_<hex>`).
+- Calling `proposal_create` with `"operation": "entity.update"` succeeds: `ProposalCreateOperation` wraps the agent in `PhrameCms\Proposal\Security\ProposalPreviewActor` **exclusively** for a single `dryRun: true` simulation, validates the fields against the compiled bundle JSON Schema, records the exact `diff`, `before_hash`, and `after_hash`, and stores a `pending` proposal (`prop_<hex>`).
 
 ---
 
@@ -84,17 +84,17 @@ curl -fsS -X POST https://cms.example.test/mcp \
   }'
 ```
 
-The MCP response contains the created proposal (`status: "pending"`), including its `id` (`prop_...`), computed `diff`, and `beforeHash` (a SHA-256 hash of the article's state at staging time).
+The MCP response contains the created proposal (`status: "pending"`), including its `id` (`prop_...`), computed `diff`, and `before_hash` (a SHA-256 hash of the article's state at staging time).
 
 The agent can later check pending or rejected proposals (including any human `review_note`) by reading MCP resources `phrame://proposals/pending` and `phrame://proposals/recent`.
 
 ---
 
-## Step 3: Handle `beforeHash` Optimistic Concurrency Conflicts
+## Step 3: Handle `before_hash` Optimistic Concurrency Conflicts
 
 Between the moment the AI agent stages `prop_...` and the moment a human reviews it, another editor might edit the same article.
 
-When a reviewer approves a proposal, `ProposalApproveOperation` re-runs the target `entity.update` in `dryRun: true` mode under the **reviewer's own identity and live permissions** and compares `actual_before_hash` against the stored `proposal.beforeHash`:
+When a reviewer approves a proposal, `ProposalApproveOperation` re-runs the target `entity.update` in `dryRun: true` mode under the **reviewer's own identity and live permissions** and compares `actual_before_hash` against the stored `proposal.before_hash` (returned as `expected_before_hash`):
 
 1. **Pre-check without applying (`dry_run: true`)**:
 
@@ -129,9 +129,9 @@ If the underlying article changed since staging and `force` is `false`, `Proposa
 
 When there is no conflict (`stale: false`), a human reviewer with `proposal.review` and `entity.content.article.update` opens `/admin/proposals`:
 
-1. Click the pending proposal to view the target operation, canonical JSON input, stored diff, proposing agent display name, `on_behalf_of` attribution, and `beforeHash` / `afterHash`.
+1. Click the pending proposal to view the target operation, canonical JSON input, stored diff, proposing agent display name, `on_behalf_of` attribution, and `before_hash` / `after_hash`.
 2. Optionally run a **Dry-Run Re-check** (`dry_run`), add a `review_note`, and click **Approve & Apply** (`POST /admin/proposals/{id}/approve`).
-3. PhrameCMS executes `entity.update` live under the **human reviewer's** identity, appends an immutable entity revision, records both audit entries under the same `appliedCorrelationId`, and transitions the proposal to `approved`.
+3. PhrameCMS executes `entity.update` live under the **human reviewer's** identity, appends an immutable entity revision, records both audit entries under the same `applied_correlation_id`, and transitions the proposal to `approved`.
 
 ---
 

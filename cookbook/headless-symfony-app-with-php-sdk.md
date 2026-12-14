@@ -139,7 +139,7 @@ final readonly class ArticleRepository
 
             $query = ContentQuery::create()
                 ->filter('state', 'published')
-                ->sort('-createdAt')
+                ->sort('-created_at')
                 ->limit(100);
 
             $articles = [];
@@ -271,7 +271,7 @@ final class ArticleRepositoryTest extends TestCase
                     'summary' => 'PhrameCMS is live.',
                     'body' => 'Full post body.',
                     'state' => 'published',
-                    'createdAt' => '2026-05-02T09:00:00Z',
+                    'created_at' => '2026-05-02T09:00:00Z',
                 ],
             ),
             new ResourceObject(
@@ -281,7 +281,7 @@ final class ArticleRepositoryTest extends TestCase
                     'slug' => 'internal-draft',
                     'title' => 'Internal Draft',
                     'state' => 'draft',
-                    'createdAt' => '2026-05-03T09:00:00Z',
+                    'created_at' => '2026-05-03T09:00:00Z',
                 ],
             ),
         );

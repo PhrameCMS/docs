@@ -3,7 +3,7 @@ title: "AI Change Proposals & Human Approval Queue"
 slug: proposals
 section: operations
 weight: 40
-summary: "Let AI agents validate and stage mutating operations with propose.* scopes, optimistic beforeHash concurrency checks, and human review in /admin/proposals."
+summary: "Let AI agents validate and stage mutating operations with propose.* scopes, optimistic before_hash concurrency checks, and human review in /admin/proposals."
 audience: both
 since_version: "0.1"
 related:
@@ -26,7 +26,7 @@ Granting an agent a `propose.<permission>` scope lets it simulate and stage an o
    - declares `supportsDryRun: true`.
 2. If the calling actor holds any `propose.*` scopes, `ProposalCreateOperation` wraps the actor in `PhrameCms\Proposal\Security\ProposalPreviewActor`, which promotes `propose.<perm>` to `<perm>` **exclusively** for a single `dryRun: true` execution on `OperationBus`.
 3. `OperationBus` runs full policy checks, JSON Schema validation, and dry-run diff calculation against live state without persisting anything.
-4. `ProposalCreateOperation` persists a `Proposal` (`prop_<hex>`) with `status: pending`, the computed canonical `diff`, `beforeHash`, `afterHash`, `reason`, `proposedBy`, `proposedByType`, and `onBehalfOf`.
+4. `ProposalCreateOperation` persists a `Proposal` (`prop_<hex>`) with `status: "pending"`, the computed canonical `diff`, `before_hash`, `after_hash`, `reason`, `proposed_by`, `proposed_by_type`, and `on_behalf_of`.
 
 **Security invariant:** `ProposalPreviewActor` is **never** used during live execution (`dryRun: false`). When a human later calls `proposal.approve`, the target operation executes strictly under the **approving reviewer's** identity and live permissions — so an agent holding `proposal.create` and `propose.*` can neither bypass the queue nor self-approve.
 
@@ -93,15 +93,15 @@ curl -fsS -X POST http://127.0.0.1:8080/mcp \
 
 The same operation can be invoked from the CLI via `./bin/phrame op:run proposal.create`.
 
-## Optimistic Concurrency (`beforeHash`)
+## Optimistic Concurrency (`before_hash`)
 
-When a proposal is created, `ProposalCreateOperation` stores the target's `beforeHash` returned by the dry-run simulation.
+When a proposal is created, `ProposalCreateOperation` stores the target's `before_hash` returned by the dry-run simulation.
 
 When a reviewer approves the proposal (`proposal.approve`):
 
-1. `ProposalApproveOperation` first re-runs the target operation in `dryRun: true` mode as the **approving actor** to verify live permissions and compute a fresh `actual_before_hash` and `freshDiff`.
-2. It compares `actual_before_hash` against the stored `proposal.beforeHash`:
-   - If they match, the target operation executes live (`dryRun: false`) through `OperationBus`, recording both the live operation's audit entry and the `proposal.approve` audit entry with the same `appliedCorrelationId`.
+1. `ProposalApproveOperation` first re-runs the target operation in `dryRun: true` mode as the **approving actor** to verify live permissions and compute a fresh `actual_before_hash` and `diff` (exposed as `ProposalConflictException::$freshDiff` on conflict).
+2. It compares `actual_before_hash` against the stored `proposal.before_hash` (returned as `expected_before_hash`):
+   - If they match, the target operation executes live (`dryRun: false`) through `OperationBus`, recording both the live operation's audit entry and the `proposal.approve` audit entry with the same `applied_correlation_id`.
    - If the underlying state changed while the proposal was waiting (`stale: true`) and `force` is `false`, `ProposalApproveOperation` aborts without mutating state and throws `ProposalConflictException` (rendered as HTTP `409 Conflict` in `/admin/proposals` alongside the fresh diff).
    - Reviewers can pass `dry_run: true` to `proposal.approve` at any time to re-check staleness and inspect the fresh diff before deciding whether to approve, reject, or explicitly pass `force: true`.
 
@@ -110,8 +110,8 @@ When a reviewer approves the proposal (`proposal.approve`):
 Human administrators sign in to the Admin UI and open `/admin/proposals` (`ProposalAdminController`):
 
 - **Queue view (`GET /admin/proposals`)**: Filter by status tab (`pending`, `approved`, `rejected`, `cancelled`, `all`) with live status counts and pagination.
-- **Detail view (`GET /admin/proposals/{id}`)**: Inspect the target operation, canonical JSON input, stored diff, proposing agent display label, `on_behalf_of` human attribution, and `beforeHash` / `afterHash`.
-- **Dry-run re-check & Approve (`POST /admin/proposals/{id}/approve`)**: Re-check the proposal against current state (`dry_run`), or apply live with an optional `review_note`. If a `409 Conflict` occurs due to a stale `beforeHash`, the page renders the fresh diff against current state so the reviewer can confirm before choosing **Force Approve & Apply** (`force=1`).
+- **Detail view (`GET /admin/proposals/{id}`)**: Inspect the target operation, canonical JSON input, stored diff, proposing agent display label, `on_behalf_of` human attribution, and `before_hash` / `after_hash`.
+- **Dry-run re-check & Approve (`POST /admin/proposals/{id}/approve`)**: Re-check the proposal against current state (`dry_run`), or apply live with an optional `review_note`. If a `409 Conflict` occurs due to a stale `before_hash`, the page renders the fresh diff against current state so the reviewer can confirm before choosing **Force Approve & Apply** (`force=1`).
 - **Reject (`POST /admin/proposals/{id}/reject`)**: Mark the proposal `rejected` with an optional `review_note` that the proposing agent can read back via `proposal.get` or `phrame://proposals/recent`.
 
 ## Related Guides

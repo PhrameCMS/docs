@@ -91,7 +91,7 @@ final readonly class BlogService
     {
         $query = ContentQuery::create()
             ->filter('state', 'published')
-            ->sort('-createdAt')
+            ->sort('-created_at')
             ->limit($limit);
 
         $collection = $this->phrame->content()->list('content', 'article', $query);
@@ -213,7 +213,7 @@ $query = ContentQuery::create()
     ->filter('state', 'published')
     ->filter('weight', ['gte' => 10])
     ->sort('weight')
-    ->sort('createdAt', descending: true) // or ->sort('-createdAt')
+    ->sort('created_at', descending: true) // or ->sort('-created_at')
     ->sparseFields('content--article', ['title', 'slug', 'summary', 'state'])
     ->include('author')
     ->limit(25)
@@ -440,7 +440,7 @@ final class BlogServiceTest extends TestCase
                         'title' => 'Draft Post',
                         'slug' => 'draft-post',
                         'state' => 'draft',
-                        'createdAt' => '2026-05-02T10:00:00Z',
+                        'created_at' => '2026-05-02T10:00:00Z',
                     ],
                 ),
                 new ResourceObject(
@@ -450,7 +450,7 @@ final class BlogServiceTest extends TestCase
                         'title' => 'Published Post',
                         'slug' => 'published-post',
                         'state' => 'published',
-                        'createdAt' => '2026-05-01T10:00:00Z',
+                        'created_at' => '2026-05-01T10:00:00Z',
                     ],
                 ),
             )

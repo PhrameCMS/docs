@@ -26,7 +26,7 @@ In PhrameCMS, **every surface reads from `OperationRegistry`**. When you registe
 - **In-process PHP** (`OperationBus::execute()`)
 - **CLI** (`./bin/phrame op:list`, `op:describe`, `op:run --dry-run --json`)
 - **MCP** (`tools/list`, `tools/call` with auto-injected `dry_run` and `idempotency_key`)
-- **AI Change Proposals** (`proposal.create` with `propose.<perm>` → human `proposal.approve` with `beforeHash` conflict protection)
+- **AI Change Proposals** (`proposal.create` with `propose.<perm>` → human `proposal.approve` with `before_hash` conflict protection)
 
 ---
 
@@ -501,6 +501,6 @@ final class RedirectUpsertOperationTest extends TestCase
 ## Related Documentation
 
 - [Custom Modules Guide](../guides/custom-modules.md) — Module DI container and `OperationBus` integration.
-- [AI Change Proposals & Human Approval Queue](../guides/proposals.md) — `propose.*` scopes and `beforeHash` concurrency semantics.
+- [AI Change Proposals & Human Approval Queue](../guides/proposals.md) — `propose.*` scopes and `before_hash` concurrency semantics.
 - [Operations & MCP Reference](../reference/operations-mcp.md) — Tool naming, injected `dry_run`/`idempotency_key`, and error codes.
 - [CLI Commands Reference](../reference/cli-commands.md) — All flags supported by `./bin/phrame op:run`.
