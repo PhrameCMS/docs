@@ -181,7 +181,9 @@ Successful `tools/call` executions return `result.isError: false` with a `snake_
       "created_by": "usr_admin",
       "updated_by": "usr_admin"
     }
-  }
+  },
+  "target": "ent_01j...",
+  "after_hash": "<sha256>"
 }
 ```
 
@@ -210,7 +212,7 @@ Example `validation_failed` payload inside `result.content[0].text`:
 }
 ```
 
-*(Resource validation failures during `resources/read` likewise include `uri`, `errors`, and `errors_by_path` in the JSON-RPC `-32602` error `data` object.)*
+*(Resource validation failures during `resources/read` likewise include `message`, `errors`, and `errors_by_path` in the JSON-RPC `-32602` error `data` object.)*
 
 Protocol and resource errors return standard JSON-RPC error objects:
 

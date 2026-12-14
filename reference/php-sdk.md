@@ -130,7 +130,7 @@ Getters: `getFilters()`, `getSort()`, `getLimit()`, `getOffset()`, `getSparseFie
 
 | Class | Public Readonly Properties | Helper Methods |
 | :--- | :--- | :--- |
-| `ResourceObject` | `string $type`, `string $id`, `array $attributes = []`, `array $relationships = []`, `array $meta = []` | `fromArray(array $data): self`, `hasAttribute(string $key): bool`, `string(string $key): string`, `nullableString(string $key): ?string`, `int(string $key): int`, `bool(string $key): bool`, `array(string $key): array`, `state(): ?string`, `createdAt(): ?string`, `updatedAt(): ?string` *(typed getters throw `UnexpectedValueException` on missing key or type mismatch)* |
+| `ResourceObject` | `string $type`, `string $id`, `array $attributes = []`, `array $relationships = []`, `array $meta = []` | `fromArray(array $data): self`, `hasAttribute(string $key): bool`, `string(string $key): string`, `nullableString(string $key): ?string`, `int(string $key): int`, `bool(string $key): bool`, `array(string $key): array`, `state(): ?string`, `createdAt(): ?string`, `updatedAt(): ?string`, `createdBy(): ?string`, `updatedBy(): ?string`, `revisionId(): ?string`, `displayLabel(): ?string` *(typed getters throw `UnexpectedValueException` on missing key or type mismatch)* |
 | `ResourceCollection` | `list<ResourceObject> $items`, `list<ResourceObject> $included`, `PageMeta $meta`, `PageLinks $links` | `fromDocument(array $document): self`, `findIncluded(string $type, string $id): ?ResourceObject` |
 | `PageMeta` | `int $total`, `int $limit`, `int $offset`, `array<string, mixed> $extra = []` | `fromArray(array $data): self` |
 | `PageLinks` | `?string $self`, `?string $first`, `?string $prev`, `?string $next`, `?string $last` | `fromArray(array $data): self` |
@@ -156,7 +156,7 @@ Getters: `getFilters()`, `getSort()`, `getLimit()`, `getOffset()`, `getSparseFie
 
 | Class | Public Readonly Properties | Notes |
 | :--- | :--- | :--- |
-| `PhrameCms\Sdk\Problem\ProblemDetails` | `string $type`, `string $title`, `int $status`, `?string $detail = null`, `?string $instance = null`, `list<ValidationIssue> $errors = []`, `?string $correlationId = null`, `array<string, mixed> $extensions = []` | `fromArray(array $payload, int $fallbackStatus, ?string $correlationId = null): self`, `fallback(int $status, ?string $detail = null, ?string $correlationId = null): self`, `defaultTitle(int $status): string`. Unknown RFC 9457 keys (including PhrameCMS `snake_case` extensions such as `errors_by_path` and `allowed_methods`) are preserved in `$extensions`. |
+| `PhrameCms\Sdk\Problem\ProblemDetails` | `string $type`, `string $title`, `int $status`, `?string $detail = null`, `?string $instance = null`, `list<ValidationIssue> $errors = []`, `?string $correlationId = null`, `array<string, mixed> $extensions = []`, `array<string, list<string>> $errorsByPath = []`, `list<string> $allowedMethods = []` | `fromArray(array $payload, int $fallbackStatus, ?string $correlationId = null): self`, `fallback(int $status, ?string $detail = null, ?string $correlationId = null): self`, `defaultTitle(int $status): string`. Hydrates PhrameCMS `snake_case` `errors_by_path` and `allowed_methods` members into `$errorsByPath` and `$allowedMethods`; other unknown RFC 9457 keys are preserved in `$extensions`. |
 | `PhrameCms\Sdk\Problem\ValidationIssue` | `string $path`, `string $message`, `?string $rule = null` | Parsed from RFC 9457 `errors[]` items (`rule` or `keyword` key). |
 
 ### Exception Hierarchy & HTTP Status Mapping
@@ -171,7 +171,7 @@ All SDK exceptions implement the marker interface `PhrameCms\Sdk\Exception\Phram
 | `PhrameCms\Sdk\Exception\AuthorizationException` | `ApiException` | HTTP `403 Forbidden` | Inherits from `ApiException` |
 | `PhrameCms\Sdk\Exception\NotFoundException` | `ApiException` | HTTP `404 Not Found` | Inherits from `ApiException` |
 | `PhrameCms\Sdk\Exception\ConflictException` | `ApiException` | HTTP `409 Conflict` | Inherits from `ApiException` |
-| `PhrameCms\Sdk\Exception\ValidationException` | `ApiException` | HTTP `422 Unprocessable Content` | `public readonly array $issues` (`list<ValidationIssue>`), `issues(): array` |
+| `PhrameCms\Sdk\Exception\ValidationException` | `ApiException` | HTTP `422 Unprocessable Content` | `public readonly array $issues` (`list<ValidationIssue>`), `issues(): array`, `errorsByPath(): array` |
 
 ---
 
