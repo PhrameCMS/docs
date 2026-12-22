@@ -35,6 +35,8 @@ related:
 5. `EditorialUrlProvider` implementing `EntityUrlProviderInterface` (`phrame.entity_url_provider`) so `/admin/content` automatically shows draft-aware **"View on site"** links
 6. Route registration, `ModuleInterface` wiring, and an in-process PHPUnit test on `memory://` without `AdminModule`
 
+> **Project-Local Setup in `phramecms/skeleton`:** Building this site inside a `phramecms/skeleton` project instead of a standalone Composer package? `skeleton/composer.json` already depends on `phramecms/cms` (providing `phramecms/entity`, `phramecms/routing`, and `phramecms/theme`) and maps `"Modules\\": "modules/"` in PSR-4. Place these classes under `modules/Site/` (for example, `Modules\Site\Http\ArticleController`, `Modules\Site\Url\SiteUrlProvider`, `Modules\Site\Routing\SiteRouteProvider`, `Modules\Site\SiteModule`) with templates in `modules/Site/templates/`, and register `Modules\Site\SiteModule::class` in `config/modules.php` (copied from `config/modules.php.example` by `./bin/phrame site:install`).
+
 ---
 
 ## Step 1: Define the Content Schema (`content/author` and `content/article`)

@@ -4,12 +4,12 @@ slug: service-tags
 package: phramecms/cms
 category: service-tags
 weight: 10
-summary: "Complete reference of all 22 official PhrameCMS DI container service tags, constants, interfaces, priority behavior, and registration snippets."
+summary: "Complete reference of all 23 official PhrameCMS DI container service tags, constants, interfaces, priority behavior, and registration snippets."
 ---
 
 # Service Tags Reference
 
-PhrameCMS modules extend the core runtime and official packages through **22 official DI container service tags**. Each tag is discovered automatically by its owning module when the container builds or boots.
+PhrameCMS modules extend the core runtime and official packages through **23 official DI container service tags**. Each tag is discovered automatically by its owning module when the container builds or boots.
 
 ## Priority & Resolution Semantics
 
@@ -22,7 +22,7 @@ All tags are managed by `PhrameCms\Core\Container\ContainerBuilder`:
 
 ---
 
-## Summary Table (All 22 Official Service Tags)
+## Summary Table (All 23 Official Service Tags)
 
 | # | Tag String | Constant FQCN | Interface FQCN | Owning Package | Priority Behavior |
 | :-: | :--- | :--- | :--- | :--- | :--- |
@@ -33,21 +33,22 @@ All tags are managed by `PhrameCms\Core\Container\ContainerBuilder`:
 | 5 | `phrame.entity_url_provider` | `PhrameCms\Entity\Contract\EntityUrlProviderInterface::SERVICE_TAG` | `PhrameCms\Entity\Contract\EntityUrlProviderInterface` | `phramecms/entity` | **First-match wins**: `EntityUrlResolver` iterates providers in descending tag priority order (FIFO ties) and returns the first non-null, non-empty trimmed URL. |
 | 6 | `phrame.route_provider` | `PhrameCms\Routing\Contract\RouteProviderInterface::SERVICE_TAG` | `PhrameCms\Routing\Contract\RouteProviderInterface` | `phramecms/routing` | Higher priority providers add routes to `RouteCollection` first. |
 | 7 | `phrame.http_middleware` | `PhrameCms\Routing\HttpKernel::MIDDLEWARE_TAG` | `Psr\Http\Server\MiddlewareInterface` | `phramecms/routing` | Higher priority executes outermost/earliest in the PSR-15 pipeline (`AdminSecurityHeadersMiddleware` = `200`, `CorsMiddleware` = `200`, `BearerAuthMiddleware` = `100`). |
-| 8 | `phrame.config_schema` | `PhrameCms\Config\Contract\ConfigSchemaProviderInterface::SERVICE_TAG` | `PhrameCms\Config\Contract\ConfigSchemaProviderInterface` | `phramecms/config` | Registered in descending tag priority order; matched by `prefix()`. |
-| 9 | `phrame.cli_command` | `PhrameCms\Cli\CliApplication::COMMAND_TAG` | `PhrameCms\Cli\Contract\CommandInterface` | `phramecms/cli` | Registered into `CliApplication` in descending tag priority order. |
-| 10 | `phrame.mcp_resource_provider` | `PhrameCms\Mcp\Contract\McpResourceProviderInterface::SERVICE_TAG` | `PhrameCms\Mcp\Contract\McpResourceProviderInterface` | `phramecms/mcp` | Higher priority providers list resources first and win first-match in `resources/read` (`supports($uri)`). |
-| 11 | `phrame.site_theme` | `PhrameCms\Theme\Contract\SiteThemeInterface::SERVICE_TAG` | `PhrameCms\Theme\Contract\SiteThemeInterface` | `phramecms/theme` | Registered by unique `ThemeInterface::id()` into `ThemeModule::SITE_THEME_REGISTRY_SERVICE` (`ThemeRegistry`). |
-| 12 | `phrame.site_template_namespace` | `PhrameCms\Theme\Contract\SiteTemplateNamespaceProviderInterface::SERVICE_TAG` | `PhrameCms\Theme\Contract\SiteTemplateNamespaceProviderInterface` | `phramecms/theme` | Higher priority providers register public site Twig namespaces first in `ThemeModule::SITE_RENDERER_SERVICE`. |
-| 13 | `phrame.site_asset_provider` | `PhrameCms\Theme\Contract\SiteAssetProviderInterface::SERVICE_TAG` | `PhrameCms\Theme\Contract\SiteAssetProviderInterface` | `phramecms/theme` | Registered by unique `AssetProviderInterface::namespace()` into `ThemeModule::SITE_ASSET_REGISTRY_SERVICE`; stylesheets/scripts enqueue in priority order. |
-| 14 | `phrame.template_filter_provider` | `PhrameCms\Theme\Contract\TemplateFilterProviderInterface::SERVICE_TAG` | `PhrameCms\Theme\Contract\TemplateFilterProviderInterface` | `phramecms/theme` | Registered in descending tag priority order on matching renderer scopes (`'site'` and/or `'admin'`); duplicate filter names within a scope fail. |
-| 15 | `phrame.field_widget` | `PhrameCms\Form\Contract\FieldFormWidgetInterface::SERVICE_TAG` | `PhrameCms\Form\Contract\FieldFormWidgetInterface` | `phramecms/form` | **First-match wins**: higher priority widgets take precedence when `supportsContext($context)` (for `ContextAwareFieldFormWidgetInterface`) or `supports($fieldType)` returns `true`. |
-| 16 | `phrame.admin_menu` | `PhrameCms\Admin\Contract\AdminMenuProviderInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminMenuProviderInterface` | `phramecms/admin` | Items are collected across all providers and sorted by `AdminMenuItem::$weight` within each group. |
-| 17 | `phrame.admin_theme` | `PhrameCms\Admin\Contract\AdminThemeInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminThemeInterface` | `phramecms/admin` | Registered by unique `ThemeInterface::id()` into `AdminModule::THEME_REGISTRY_SERVICE` (`ThemeRegistry`). |
-| 18 | `phrame.admin_template_namespace` | `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface` | `phramecms/admin` | Higher priority providers register Admin Twig namespaces first in `AdminModule::RENDERER_SERVICE`. |
-| 19 | `phrame.admin_asset_provider` | `PhrameCms\Admin\Contract\AdminAssetProviderInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminAssetProviderInterface` | `phramecms/admin` | Registered by unique `AssetProviderInterface::namespace()` into `AdminModule::ASSET_REGISTRY_SERVICE` (`/admin/assets/ext/{namespace}/{file}`). |
-| 20 | `phrame.admin_dashboard_widget` | `PhrameCms\Admin\Contract\AdminDashboardWidgetInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminDashboardWidgetInterface` | `phramecms/admin` | Collected across all providers and sorted by `AdminDashboardWidgetInterface::weight()` (ascending), filtered by `requiredPermission()`. |
-| 21 | `phrame.log_handler` | `PhrameCms\Logging\Contract\LogHandlerProviderInterface::SERVICE_TAG` | `PhrameCms\Logging\Contract\LogHandlerProviderInterface` | `phramecms/logging` | Appended in descending tag priority order after built-in sinks; each custom handler is automatically wrapped in `FaultTolerantHandler`. |
-| 22 | `phrame.log_processor` | `PhrameCms\Logging\Contract\LogProcessorProviderInterface::SERVICE_TAG` | `PhrameCms\Logging\Contract\LogProcessorProviderInterface` | `phramecms/logging` | Executed in descending tag priority order after `PsrLogMessageProcessor` and strictly **before** the mandatory final-stage `SecretRedactionProcessor`; each processor is wrapped in `FaultTolerantProcessor`. |
+| 8 | `phrame.not_found_handler` | `PhrameCms\Routing\Contract\NotFoundHandlerInterface::SERVICE_TAG` | `PhrameCms\Routing\Contract\NotFoundHandlerInterface` | `phramecms/routing` | **First-match wins**: `HttpKernel` invokes handlers in descending tag priority order (FIFO ties) on unmatched routes (`RouteNotFoundException`); the first non-`null` response wins and runs through global middlewares, while `null` falls through to `ProblemDetailsResponder`. |
+| 9 | `phrame.config_schema` | `PhrameCms\Config\Contract\ConfigSchemaProviderInterface::SERVICE_TAG` | `PhrameCms\Config\Contract\ConfigSchemaProviderInterface` | `phramecms/config` | Registered in descending tag priority order; matched by `prefix()`. |
+| 10 | `phrame.cli_command` | `PhrameCms\Cli\CliApplication::COMMAND_TAG` | `PhrameCms\Cli\Contract\CommandInterface` | `phramecms/cli` | Registered into `CliApplication` in descending tag priority order. |
+| 11 | `phrame.mcp_resource_provider` | `PhrameCms\Mcp\Contract\McpResourceProviderInterface::SERVICE_TAG` | `PhrameCms\Mcp\Contract\McpResourceProviderInterface` | `phramecms/mcp` | Higher priority providers list resources first and win first-match in `resources/read` (`supports($uri)`). |
+| 12 | `phrame.site_theme` | `PhrameCms\Theme\Contract\SiteThemeInterface::SERVICE_TAG` | `PhrameCms\Theme\Contract\SiteThemeInterface` | `phramecms/theme` | Registered by unique `ThemeInterface::id()` into `ThemeModule::SITE_THEME_REGISTRY_SERVICE` (`ThemeRegistry`). |
+| 13 | `phrame.site_template_namespace` | `PhrameCms\Theme\Contract\SiteTemplateNamespaceProviderInterface::SERVICE_TAG` | `PhrameCms\Theme\Contract\SiteTemplateNamespaceProviderInterface` | `phramecms/theme` | Higher priority providers register public site Twig namespaces first in `ThemeModule::SITE_RENDERER_SERVICE`. |
+| 14 | `phrame.site_asset_provider` | `PhrameCms\Theme\Contract\SiteAssetProviderInterface::SERVICE_TAG` | `PhrameCms\Theme\Contract\SiteAssetProviderInterface` | `phramecms/theme` | Registered by unique `AssetProviderInterface::namespace()` into `ThemeModule::SITE_ASSET_REGISTRY_SERVICE`; stylesheets/scripts enqueue in priority order. |
+| 15 | `phrame.template_filter_provider` | `PhrameCms\Theme\Contract\TemplateFilterProviderInterface::SERVICE_TAG` | `PhrameCms\Theme\Contract\TemplateFilterProviderInterface` | `phramecms/theme` | Registered in descending tag priority order on matching renderer scopes (`'site'` and/or `'admin'`); duplicate filter names within a scope fail. |
+| 16 | `phrame.field_widget` | `PhrameCms\Form\Contract\FieldFormWidgetInterface::SERVICE_TAG` | `PhrameCms\Form\Contract\FieldFormWidgetInterface` | `phramecms/form` | **First-match wins**: higher priority widgets take precedence when `supportsContext($context)` (for `ContextAwareFieldFormWidgetInterface`) or `supports($fieldType)` returns `true`. |
+| 17 | `phrame.admin_menu` | `PhrameCms\Admin\Contract\AdminMenuProviderInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminMenuProviderInterface` | `phramecms/admin` | Items are collected across all providers and sorted by `AdminMenuItem::$weight` within each group. |
+| 18 | `phrame.admin_theme` | `PhrameCms\Admin\Contract\AdminThemeInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminThemeInterface` | `phramecms/admin` | Registered by unique `ThemeInterface::id()` into `AdminModule::THEME_REGISTRY_SERVICE` (`ThemeRegistry`). |
+| 19 | `phrame.admin_template_namespace` | `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface` | `phramecms/admin` | Higher priority providers register Admin Twig namespaces first in `AdminModule::RENDERER_SERVICE`. |
+| 20 | `phrame.admin_asset_provider` | `PhrameCms\Admin\Contract\AdminAssetProviderInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminAssetProviderInterface` | `phramecms/admin` | Registered by unique `AssetProviderInterface::namespace()` into `AdminModule::ASSET_REGISTRY_SERVICE` (`/admin/assets/ext/{namespace}/{file}`). |
+| 21 | `phrame.admin_dashboard_widget` | `PhrameCms\Admin\Contract\AdminDashboardWidgetInterface::SERVICE_TAG` | `PhrameCms\Admin\Contract\AdminDashboardWidgetInterface` | `phramecms/admin` | Collected across all providers and sorted by `AdminDashboardWidgetInterface::weight()` (ascending), filtered by `requiredPermission()`. |
+| 22 | `phrame.log_handler` | `PhrameCms\Logging\Contract\LogHandlerProviderInterface::SERVICE_TAG` | `PhrameCms\Logging\Contract\LogHandlerProviderInterface` | `phramecms/logging` | Appended in descending tag priority order after built-in sinks; each custom handler is automatically wrapped in `FaultTolerantHandler`. |
+| 23 | `phrame.log_processor` | `PhrameCms\Logging\Contract\LogProcessorProviderInterface::SERVICE_TAG` | `PhrameCms\Logging\Contract\LogProcessorProviderInterface` | `phramecms/logging` | Executed in descending tag priority order after `PsrLogMessageProcessor` and strictly **before** the mandatory final-stage `SecretRedactionProcessor`; each processor is wrapped in `FaultTolerantProcessor`. |
 
 ---
 
@@ -331,7 +332,7 @@ $builder->autowire(AcmeRouteProvider::class, [RouteProviderInterface::SERVICE_TA
 - **Constant**: `PhrameCms\Routing\HttpKernel::MIDDLEWARE_TAG`
 - **Interface**: `Psr\Http\Server\MiddlewareInterface`
 - **Package**: `phramecms/routing`
-- **Purpose**: Adds global PSR-15 middleware to `HttpKernel`. Use `$builder->tag(..., priority: ...)` to position middleware relative to built-in middleware (`AdminSecurityHeadersMiddleware` at `200`, `CorsMiddleware` at `200`, `BearerAuthMiddleware` at `100`) or register opt-in `PhrameCms\Routing\Middleware\SecurityHeadersMiddleware` instances for public site prefixes.
+- **Purpose**: Adds global PSR-15 middleware to `HttpKernel`. Use `$builder->tag(..., priority: ...)` to position middleware relative to built-in middleware (`AdminSecurityHeadersMiddleware` at `200`, `CorsMiddleware` at `200`, `BearerAuthMiddleware` at `100`) or register opt-in `PhrameCms\Routing\Middleware\SecurityHeadersMiddleware` instances for public site prefixes (passing `excludePrefixes: ['/api', '/mcp', '/admin']` when mounted at `'/'`).
 
 ```php
 use PhrameCms\Routing\HttpKernel;
@@ -356,7 +357,58 @@ $builder->autowire(CorrelationHeaderMiddleware::class);
 $builder->tag(CorrelationHeaderMiddleware::class, HttpKernel::MIDDLEWARE_TAG, priority: 150);
 ```
 
-### 8. `phrame.config_schema`
+### 8. `phrame.not_found_handler`
+
+- **Constant**: `PhrameCms\Routing\Contract\NotFoundHandlerInterface::SERVICE_TAG`
+- **Interface**: `PhrameCms\Routing\Contract\NotFoundHandlerInterface`
+- **Package**: `phramecms/routing`
+- **Purpose**: Opt-in handler invoked by `HttpKernel` when `Router::match()` throws `RouteNotFoundException` (unmatched routes only; `405` and `500` responses bypass it). `RoutingModule` collects tagged handlers in descending priority order (FIFO ties); the first handler returning a non-`null` `ResponseInterface` wins and is executed through global middlewares on a synthetic public route (`phrame.not_found`, `meta: ['public' => true]`) so security headers and `X-Correlation-Id` apply. Returning `null` falls through to the next handler and ultimately to RFC 9457 `ProblemDetailsResponder` (recommended for `/api`, `/mcp`, `/admin`, and non-`GET`/`HEAD` requests).
+
+```php
+use PhrameCms\Routing\Contract\NotFoundHandlerInterface;
+use PhrameCms\Routing\Exception\RouteNotFoundException;
+use PhrameCms\Theme\Contract\HtmlResponderInterface;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+
+final readonly class SiteNotFoundHandler implements NotFoundHandlerInterface
+{
+    /** @var list<string> */
+    private const array EXCLUDED_PREFIXES = ['/api', '/mcp', '/admin'];
+
+    public function __construct(private HtmlResponderInterface $responder) {}
+
+    public function handleNotFound(
+        ServerRequestInterface $request,
+        RouteNotFoundException $exception,
+    ): ?ResponseInterface {
+        $method = $exception->method() ?? strtoupper(trim($request->getMethod()));
+        if (!in_array($method, ['GET', 'HEAD'], true)) {
+            return null;
+        }
+
+        $trimmed = trim($exception->path() ?? $request->getUri()->getPath(), '/');
+        $path = $trimmed === '' ? '/' : '/' . $trimmed;
+
+        foreach (self::EXCLUDED_PREFIXES as $prefix) {
+            if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
+                return null;
+            }
+        }
+
+        return $this->responder->notFound(
+            template: '404.html.twig',
+            context: ['page_title' => 'Not Found', 'requested_path' => $path],
+            currentPath: $path,
+        );
+    }
+}
+
+// ModuleInterface::register():
+$builder->autowire(SiteNotFoundHandler::class, [NotFoundHandlerInterface::SERVICE_TAG]);
+```
+
+### 9. `phrame.config_schema`
 
 - **Constant**: `PhrameCms\Config\Contract\ConfigSchemaProviderInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Config\Contract\ConfigSchemaProviderInterface`
@@ -385,7 +437,7 @@ final readonly class AcmeConfigSchemaProvider implements ConfigSchemaProviderInt
 $builder->autowire(AcmeConfigSchemaProvider::class, [ConfigSchemaProviderInterface::SERVICE_TAG]);
 ```
 
-### 9. `phrame.cli_command`
+### 10. `phrame.cli_command`
 
 - **Constant**: `PhrameCms\Cli\CliApplication::COMMAND_TAG`
 - **Interface**: `PhrameCms\Cli\Contract\CommandInterface`
@@ -418,7 +470,7 @@ final readonly class AcmeStatusCommand implements CommandInterface
 $builder->autowire(AcmeStatusCommand::class, [CliApplication::COMMAND_TAG]);
 ```
 
-### 10. `phrame.mcp_resource_provider`
+### 11. `phrame.mcp_resource_provider`
 
 - **Constant**: `PhrameCms\Mcp\Contract\McpResourceProviderInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Mcp\Contract\McpResourceProviderInterface`
@@ -469,7 +521,7 @@ final readonly class AcmeResourceProvider implements McpResourceProviderInterfac
 $builder->autowire(AcmeResourceProvider::class, [McpResourceProviderInterface::SERVICE_TAG]);
 ```
 
-### 11. `phrame.site_theme`
+### 12. `phrame.site_theme`
 
 - **Constant**: `PhrameCms\Theme\Contract\SiteThemeInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Theme\Contract\SiteThemeInterface` (extends `PhrameCms\Theme\Contract\ThemeInterface`)
@@ -499,7 +551,7 @@ final readonly class EditorialSiteTheme implements SiteThemeInterface
 $builder->autowire(EditorialSiteTheme::class, [SiteThemeInterface::SERVICE_TAG]);
 ```
 
-### 12. `phrame.site_template_namespace`
+### 13. `phrame.site_template_namespace`
 
 - **Constant**: `PhrameCms\Theme\Contract\SiteTemplateNamespaceProviderInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Theme\Contract\SiteTemplateNamespaceProviderInterface` (extends `PhrameCms\Theme\Contract\TemplateNamespaceProviderInterface`)
@@ -522,7 +574,7 @@ final readonly class BlogTemplateNamespaceProvider implements SiteTemplateNamesp
 $builder->autowire(BlogTemplateNamespaceProvider::class, [SiteTemplateNamespaceProviderInterface::SERVICE_TAG]);
 ```
 
-### 13. `phrame.site_asset_provider`
+### 14. `phrame.site_asset_provider`
 
 - **Constant**: `PhrameCms\Theme\Contract\SiteAssetProviderInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Theme\Contract\SiteAssetProviderInterface` (extends `PhrameCms\Theme\Contract\AssetProviderInterface`)
@@ -550,7 +602,7 @@ final readonly class BlogSiteAssetProvider implements SiteAssetProviderInterface
 $builder->autowire(BlogSiteAssetProvider::class, [SiteAssetProviderInterface::SERVICE_TAG]);
 ```
 
-### 14. `phrame.template_filter_provider`
+### 15. `phrame.template_filter_provider`
 
 - **Constant**: `PhrameCms\Theme\Contract\TemplateFilterProviderInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Theme\Contract\TemplateFilterProviderInterface`
@@ -581,7 +633,7 @@ final readonly class AcmeFilterProvider implements TemplateFilterProviderInterfa
 $builder->autowire(AcmeFilterProvider::class, [TemplateFilterProviderInterface::SERVICE_TAG]);
 ```
 
-### 15. `phrame.field_widget`
+### 16. `phrame.field_widget`
 
 - **Constant**: `PhrameCms\Form\Contract\FieldFormWidgetInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Form\Contract\FieldFormWidgetInterface` (optional companion `PhrameCms\Form\Contract\ContextAwareFieldFormWidgetInterface`)
@@ -637,7 +689,7 @@ $builder->autowire(MoneyFieldWidget::class);
 $builder->tag(MoneyFieldWidget::class, FieldFormWidgetInterface::SERVICE_TAG, priority: 10);
 ```
 
-### 16. `phrame.admin_menu`
+### 17. `phrame.admin_menu`
 
 - **Constant**: `PhrameCms\Admin\Contract\AdminMenuProviderInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Admin\Contract\AdminMenuProviderInterface`
@@ -670,7 +722,7 @@ final readonly class AcmeMenuProvider implements AdminMenuProviderInterface
 $builder->autowire(AcmeMenuProvider::class, [AdminMenuProviderInterface::SERVICE_TAG]);
 ```
 
-### 17. `phrame.admin_theme`
+### 18. `phrame.admin_theme`
 
 - **Constant**: `PhrameCms\Admin\Contract\AdminThemeInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Admin\Contract\AdminThemeInterface` (extends `PhrameCms\Theme\Contract\ThemeInterface`)
@@ -700,7 +752,7 @@ final readonly class AcmeDarkTheme implements AdminThemeInterface
 $builder->autowire(AcmeDarkTheme::class, [AdminThemeInterface::SERVICE_TAG]);
 ```
 
-### 18. `phrame.admin_template_namespace`
+### 19. `phrame.admin_template_namespace`
 
 - **Constant**: `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Admin\Contract\AdminTemplateNamespaceProviderInterface` (extends `PhrameCms\Theme\Contract\TemplateNamespaceProviderInterface`)
@@ -723,7 +775,7 @@ final readonly class AcmeTemplateNamespaceProvider implements AdminTemplateNames
 $builder->autowire(AcmeTemplateNamespaceProvider::class, [AdminTemplateNamespaceProviderInterface::SERVICE_TAG]);
 ```
 
-### 19. `phrame.admin_asset_provider`
+### 20. `phrame.admin_asset_provider`
 
 - **Constant**: `PhrameCms\Admin\Contract\AdminAssetProviderInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Admin\Contract\AdminAssetProviderInterface` (extends `PhrameCms\Theme\Contract\AssetProviderInterface`)
@@ -751,7 +803,7 @@ final readonly class AcmeAdminAssetProvider implements AdminAssetProviderInterfa
 $builder->autowire(AcmeAdminAssetProvider::class, [AdminAssetProviderInterface::SERVICE_TAG]);
 ```
 
-### 20. `phrame.admin_dashboard_widget`
+### 21. `phrame.admin_dashboard_widget`
 
 - **Constant**: `PhrameCms\Admin\Contract\AdminDashboardWidgetInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Admin\Contract\AdminDashboardWidgetInterface`
@@ -785,7 +837,7 @@ final readonly class AcmeDashboardWidget implements AdminDashboardWidgetInterfac
 $builder->autowire(AcmeDashboardWidget::class, [AdminDashboardWidgetInterface::SERVICE_TAG]);
 ```
 
-### 21. `phrame.log_handler`
+### 22. `phrame.log_handler`
 
 - **Constant**: `PhrameCms\Logging\Contract\LogHandlerProviderInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Logging\Contract\LogHandlerProviderInterface`
@@ -821,7 +873,7 @@ $builder->singleton(
 );
 ```
 
-### 22. `phrame.log_processor`
+### 23. `phrame.log_processor`
 
 - **Constant**: `PhrameCms\Logging\Contract\LogProcessorProviderInterface::SERVICE_TAG`
 - **Interface**: `PhrameCms\Logging\Contract\LogProcessorProviderInterface`

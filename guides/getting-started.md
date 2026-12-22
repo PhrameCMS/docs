@@ -11,6 +11,8 @@ related:
   - guide/users-rbac-tokens
   - guide/configuration-sync
   - reference/content-modeling-field-types
+  - recipe/standalone-public-site-theme
+  - recipe/data-driven-public-site
 ---
 
 # Getting Started
@@ -315,6 +317,7 @@ If the token is missing, invalid, expired, or revoked, `App\Mcp\StdioRunner` wri
 
 ## Next Steps
 
+- **Build Your Public Website**: `phramecms/skeleton` ships headless by default — serving a starter welcome page on `GET /` via `App\Routing\WelcomeRouteProvider` (tagged at priority `-1000`) until a custom module registers a `SiteThemeInterface` and `RouteProviderInterface`. Any custom `GET /` route registered at default priority (`0`) cleanly overrides `WelcomeRouteProvider` with zero collision. Follow [Standalone Composer-Packaged Public Site Theme](../cookbook/standalone-public-site-theme.md) and [Building a Data-Driven Public Site](../cookbook/data-driven-public-site.md) to build either a project-local (`modules/<Site>/`) or reusable Composer-packaged public website.
 - Learn how the micro-kernel, 13 official modules, and `OperationBus` fit together in [Architecture Overview](architecture.md).
 - Track site configuration and schemas in Git with [Configuration Sync](configuration-sync.md).
 - Configure structured logging and inspect diagnostics in [Operational Logging & Diagnostics](operational-logging.md).
