@@ -27,7 +27,7 @@ Every configured `(entity_type, bundle)` pair is automatically exposed with zero
 
 | Method & Path | Backing Operation | Auth Mode | Success Status | Query / Header Options |
 | :--- | :--- | :--- | :---: | :--- |
-| `GET /api/v1/content/{entity_type}/{bundle}` | `entity.list` | `optional_auth` | `200` / `304` | `filter[...]`, `sort`, `page[limit]`, `page[offset]`, `fields[...]`, `include`, `If-None-Match` |
+| `GET /api/v1/content/{entity_type}/{bundle}` | `entity.list` | `optional_auth` | `200` / `304` | `filter[...]` (including `filter[any_of]`), `sort`, `page[limit]`, `page[offset]`, `fields[...]`, `include`, `If-None-Match` |
 | `POST /api/v1/content/{entity_type}/{bundle}` | `entity.create` | Bearer required | `201` (`200` on dry-run) | `dry_run`, `fields[...]`, `Idempotency-Key` |
 | `GET /api/v1/content/{entity_type}/{bundle}/{id}` | `entity.get` | `optional_auth` | `200` / `304` | `fields[...]`, `include`, `If-None-Match` |
 | `PATCH /api/v1/content/{entity_type}/{bundle}/{id}` | `entity.update` | Bearer required | `200` | `dry_run`, `fields[...]`, `Idempotency-Key` |
@@ -105,7 +105,7 @@ All configuration endpoints require Bearer authentication (`config.read` for rea
 
 ## Query Parameters (`QueryParser`)
 
-`PhrameCms\Api\Query\QueryParser` enforces a strict top-level parameter allowlist on JSON:API endpoints: `filter`, `sort`, `page`, `fields`, `include`, and `dry_run`. Any unrecognized parameter returns **`422 Unprocessable Content`** with actionable hints for common mistakes (`limit` → `page[limit]`, `offset` → `page[offset]`, `filters` → `filter[...]`).
+`PhrameCms\Api\Query\QueryParser` enforces a strict top-level parameter allowlist on JSON:API endpoints: `filter`, `sort`, `page`, `fields`, `include`, and `dry_run`. Any unrecognized parameter returns **`422 Unprocessable Content`** with actionable hints for common mistakes (`limit` → `page[limit]`, `offset` → `page[offset]`, `filters` → `filter[...]`, `any_of` / `anyOf` → `filter[any_of][0][...]`).
 
 ### Filtering (`?filter[...]`)
 
@@ -120,7 +120,30 @@ Filters are passed through to `entity.list` (`EntityFilterNormalizer`). Three fo
 - **Supported operators**: `eq` (`=`), `neq` (`!=`), `lt` (`<`), `lte` (`<=`), `gt` (`>`), `gte` (`>=`), `in`, and `contains` (case-insensitive UTF-8 substring match). See [Content Modeling & Field Types Reference](./content-modeling-field-types.md#filter-value-forms--operators-entityfilternormalizer) for full operator semantics.
 - **HTTP query-string typing**: PSR-7 query parameters arrive as `string` values and are forwarded to `entity.list` without scalar coercion (`QueryParser::parseFilters()`). String-backed fields (`string`, `slug`, `url`, `email`, `color`, `datetime`, `entity_reference`, and string base columns) filter directly over HTTP; strict-typed `integer`, `float`, and `boolean` filters require JSON-typed payloads via `OperationBus`, MCP, or CLI.
 - **Filterable targets**: Any visible attached field or base entity column (`id`, `entity_type`, `bundle`, `revision_id`, `state`, `created_at`, `updated_at`, `created_by`, `updated_by`). Fields configured with `settings.indexed: true` execute via SQL pushdown (`SqlEntityQueryPlanner`).
-- **Clause limit**: Maximum **`20`** filter clauses per request by default (`QueryParser::DEFAULT_MAX_FILTER_CLAUSES`; each operator entry in an operator map counts as one clause).
+- **Clause limit**: Maximum **`20`** filter clauses per request by default (`QueryParser::DEFAULT_MAX_FILTER_CLAUSES`; each operator entry in an operator map counts as one clause, including clauses inside `filter[any_of]` branches).
+
+#### Bounded OR Filter Groups (`?filter[any_of][0..9][...]`)
+
+Content collection queries (`GET /api/v1/content/{entity_type}/{bundle}`) support a single bounded top-level `OR` group via `filter[any_of]`, forwarded to `entity.list` as `any_of`:
+
+```text
+GET /api/v1/content/content/article?filter[category]=guides&filter[any_of][0][title][contains]=twig&filter[any_of][1][summary][contains]=twig
+```
+
+- **Boolean semantics**:
+  - Multiple fields within a single `filter[any_of][<i>]` branch combine with logical **`AND`**.
+  - Branches `0..N` in `filter[any_of]` combine with logical **`OR`**.
+  - The `filter[any_of]` group combines with top-level `filter[...]` predicates (and anonymous `state = published`) using logical **`AND`**.
+  - Each branch accepts the exact same value forms and operators (exact match, list `IN`, operator maps) as top-level `filter[...]`, and executes via SQL pushdown (`SqlEntityQueryPlanner`) when all referenced fields are base columns or `settings.indexed: true` fields.
+- **Bounds & validation (`422 Unprocessable Content`)**:
+  - **1 to 10 branches**: `filter[any_of]` must be a 0-indexed list of `1` to `10` (`QueryParser::DEFAULT_MAX_ANY_OF_BRANCHES` / `EntityQuery::MAX_ANY_OF_BRANCHES`) non-empty associative filter maps. Empty `filter[any_of]`, non-0-indexed arrays, empty branch maps, or `> 10` branches return `422`.
+  - **1 level deep**: Nested `any_of` or `anyOf` keys inside any branch return `422` (`filter.any_of.<index>.<key>`).
+  - **Shared clause budget**: Clauses inside `filter[any_of]` branches count toward the request's `20`-clause filter limit (`QueryParser::DEFAULT_MAX_FILTER_CLAUSES`).
+  - **Key casing**: Passing top-level `?any_of[0][...]=...`, `?anyOf[0][...]=...`, or `?filter[anyOf][0][...]=...` returns `422` with a hint to use `filter[any_of][0][...]`.
+- **Security & anonymous isolation**:
+  - Every field inside every `filter[any_of]` branch is validated via `FieldVisibility`; referencing an `api_visible: false` field (or `created_by`/`updated_by` on anonymous requests) returns **`422 Unprocessable Content`** at `filter.any_of.<index>.<field>`.
+  - On anonymous `read_published` requests, filtering on a non-`published` `state` inside any `filter[any_of]` branch is rejected with **`401 Unauthorized`**.
+- **Pagination links & OpenAPI 3.1**: Collection pagination `links` (`self`, `first`, `last`, `prev`, `next`) preserve active `filter[any_of]` parameters alongside top-level `filter[...]`, and `GET /api/v1/openapi.json` documents `filter.properties.any_of` (`minItems: 1`, `maxItems: 10`) on every bundle's collection endpoint.
 
 ### Sorting (`?sort=...`)
 
@@ -231,7 +254,7 @@ Every mutating endpoint (`POST`, `PATCH`, `PUT`, `DELETE` under `/api/v1/content
 
 ### RFC 9457 Problem Details (`application/problem+json`)
 
-All API errors return `Content-Type: application/problem+json` via `ApiResponder::fromThrowable()`, `ProblemDetailsResponder`, or `BearerAuthMiddleware`:
+All API errors return `Content-Type: application/problem+json` via `ApiResponder::fromThrowable()`, `ProblemDetailsResponder`, or `BearerAuthMiddleware`. Canonical `type` URIs are centralized on `PhrameCms\Routing\Http\ProblemType` (`ProblemType::BASE_URI = 'https://phramecms.org/problems/'`) and shared across `routing`, `api`, `user`, and `mcp`:
 
 ```json
 {
@@ -255,16 +278,18 @@ All API errors return `Content-Type: application/problem+json` via `ApiResponder
 }
 ```
 
-| HTTP Status | `type` URI | Common Causes & Extra Headers / Extensions |
-| :---: | :--- | :--- |
-| **`400`** | `https://phramecms.org/problems/bad-request` | Invalid `X-Session-Id` header (`Cache-Control: no-store`). |
-| **`401`** | `https://phramecms.org/problems/unauthorized` *(auth middleware)* or `https://phramecms.dev/problems/unauthorized` *(API responder)* | Missing, malformed, expired, or revoked Bearer token; anonymous read on a bundle without `role_anonymous` `.read_published`; anonymous `?filter[state]=draft` or `?dry_run=1`; or `UserModule` not registered. Always includes `WWW-Authenticate: Bearer`. |
-| **`403`** | `https://phramecms.org/problems/forbidden` | Authenticated actor lacks required RBAC permission or token scope (`AuthorizationException`). |
-| **`404`** | `https://phramecms.dev/problems/not-found` *(entity/config/snapshot)* or `https://phramecms.org/problems/not-found` *(route)* | Unknown route, missing entity/config/snapshot, cross-bundle ID mismatch, or anonymous `GET` for an unpublished entity on a public bundle. |
-| **`405`** | `https://phramecms.org/problems/method-not-allowed` | Unsupported HTTP method on a matched route; includes `Allow` header and `allowed_methods` extension array. |
-| **`409`** | `about:blank` | Deleting a referenced entity (`EntityReferencedException`), schema conflict (`SchemaConflictException`), or duplicate explicit entity ID on create. |
-| **`422`** | `https://phramecms.org/problems/validation-error` | Unknown or malformed query parameters, restricted filter/sort field (`api_visible: false` or anonymous actor column), invalid JSON body, field/config schema failure, invalid workflow transition, or `Idempotency-Key` payload mismatch (`IdempotencyConflictException`). Includes `errors` and `errors_by_path`. |
-| **`500`** | `https://phramecms.org/problems/internal-server-error` | Unhandled server or storage error (stack trace extension members are included only when debug mode is enabled on `ProblemDetailsResponder`). |
+| HTTP Status | Canonical `type` URI | `ProblemType` Constant | Common Causes & Extra Headers / Extensions |
+| :---: | :--- | :--- | :--- |
+| **`400`** | `https://phramecms.org/problems/bad-request` | `ProblemType::BAD_REQUEST` | Invalid `X-Session-Id` header (`BearerAuthMiddleware`, `Cache-Control: no-store`). |
+| **`401`** | `https://phramecms.org/problems/unauthorized` | `ProblemType::UNAUTHORIZED` | Missing, malformed, expired, or revoked Bearer token; anonymous read on a bundle without `role_anonymous` `.read_published`; anonymous non-`published` `state` filter (including inside `filter[any_of]`) or `?dry_run=1`; or `UserModule` not registered. Always includes `WWW-Authenticate: Bearer`. |
+| **`403`** | `https://phramecms.org/problems/forbidden` | `ProblemType::FORBIDDEN` | Authenticated actor lacks required RBAC permission or token scope (`AuthorizationException`), or CSRF failure on session-authenticated / CSRF-protected routes. |
+| **`404`** | `https://phramecms.org/problems/not-found` | `ProblemType::NOT_FOUND` | Unknown route, missing entity/config/snapshot, cross-bundle ID mismatch, or anonymous `GET` for an unpublished entity on a public bundle. |
+| **`405`** | `https://phramecms.org/problems/method-not-allowed` | `ProblemType::METHOD_NOT_ALLOWED` | Unsupported HTTP method on a matched route; includes `Allow` header and `allowed_methods` extension array. |
+| **`409`** | `about:blank` | `ProblemType::ABOUT_BLANK` | Deleting a referenced entity (`EntityReferencedException`), schema conflict (`SchemaConflictException`), duplicate explicit entity ID on create, or other generic `HttpException` statuses. |
+| **`413`** | `https://phramecms.org/problems/content-too-large` | `ProblemType::CONTENT_TOO_LARGE` | Request body exceeds configured payload size limit (emitted by `HttpMcpHandler` on `/mcp`). |
+| **`415`** | `https://phramecms.org/problems/unsupported-media-type` | `ProblemType::UNSUPPORTED_MEDIA_TYPE` | Missing or unsupported `Content-Type` header (emitted by `HttpMcpHandler` on `/mcp`). |
+| **`422`** | `https://phramecms.org/problems/validation-error` | `ProblemType::VALIDATION_ERROR` | Unknown or malformed query parameters (including invalid `filter[any_of]` structure/bounds), restricted filter/sort field (`api_visible: false` or anonymous actor column), invalid JSON body, field/config schema failure, invalid workflow transition, or `Idempotency-Key` payload mismatch (`IdempotencyConflictException`). Includes `errors` and `errors_by_path`. |
+| **`500`** | `https://phramecms.org/problems/internal-server-error` | `ProblemType::INTERNAL_SERVER_ERROR` | Unhandled server or storage error (stack trace extension members are included only when debug mode is enabled on `ProblemDetailsResponder`). |
 
 ---
 
@@ -277,7 +302,7 @@ All API errors return `Content-Type: application/problem+json` via `ApiResponder
 1. **Deny by default**: When a request arrives without an `Authorization` header, `BearerAuthMiddleware` attaches `AuthenticatedActor::anonymous()` (`role_anonymous`) and `phrame.anonymous = true`. Because `./bin/phrame site:install` pre-seeds `role_anonymous` with zero permissions (`permissions: []`) — and an absent `role_anonymous` likewise resolves to zero permissions — unauthenticated requests fail closed with **`401 Unauthorized`** (`WWW-Authenticate: Bearer`).
 2. **Explicit per-bundle grant**: Grant `entity.<entity_type>.<bundle>.read_published` to `role_anonymous` via `/admin/roles` (using the safe `*.read_published` checkboxes, or **Initialize Anonymous Role (`role_anonymous`)** if absent) or via `role.update` (`"role_id": "role_anonymous"`) / `role.create` (passing `"id": "role_anonymous"` explicitly when absent) to expose published items of that bundle publicly. See [Users, RBAC, and AI Agent Tokens](../guides/users-rbac-tokens.md#anonymous-public-reads-role_anonymous--optional_auth) for copy-paste examples.
 3. **Strict published-only boundary**:
-   - Anonymous collection queries automatically filter to `state = published`. Requesting `?filter[state]=draft`, `in_review`, or `archived` is rejected with **`401 Unauthorized`** (while `?filter[state]=published` succeeds).
+   - Anonymous collection queries automatically filter to `state = published`. Requesting `?filter[state]=draft`, `in_review`, or `archived` (or specifying a non-`published` `state` inside any `filter[any_of]` branch) is rejected with **`401 Unauthorized`** (while `state=published` succeeds).
    - Requesting an unpublished entity by ID on a public bundle returns **`404 Not Found`** so draft IDs cannot be distinguished from nonexistent IDs.
    - Probing a private bundle (whether by ID or with restricted filter/sort parameters) returns **`401 Unauthorized`** before touching field validation or entity storage.
 
@@ -285,8 +310,8 @@ All API errors return `Content-Type: application/problem+json` via `ApiResponder
 
 | Protection | Applies To | Response Behavior | Filter / Sort Behavior |
 | :--- | :--- | :--- | :--- |
-| **`api_visible: false` field instances** | **Both** anonymous and authenticated HTTP API requests | Omitted from resource `attributes`, mutation `meta.diff` (`before.fields` / `after.fields`), revision `attributes.fields`, `GET /api/v1/openapi.json`, and `?include=` sideloading. | Rejected with **`422 Unprocessable Content`** (`filter.<field>` / `sort.<index>.field`) once bundle read access is verified. |
-| **`created_by` / `updated_by` (and `createdBy` / `updatedBy`)** | **Anonymous** requests only | Stripped from `attributes` on primary and `included` resources (`ResourceSerializer`). | Rejected with **`422 Unprocessable Content`** (case-insensitive check across `created_by`, `createdby`, `updated_by`, `updatedby`) on public bundles to prevent author/editor enumeration side-channels. |
+| **`api_visible: false` field instances** | **Both** anonymous and authenticated HTTP API requests | Omitted from resource `attributes`, mutation `meta.diff` (`before.fields` / `after.fields`), revision `attributes.fields`, `GET /api/v1/openapi.json`, and `?include=` sideloading. | Rejected with **`422 Unprocessable Content`** (`filter.<field>`, `filter.any_of.<index>.<field>`, or `sort.<index>.field`) once bundle read access is verified. |
+| **`created_by` / `updated_by` (and `createdBy` / `updatedBy`)** | **Anonymous** requests only | Stripped from `attributes` on primary and `included` resources (`ResourceSerializer`). | Rejected with **`422 Unprocessable Content`** (case-insensitive check across `created_by`, `createdby`, `updated_by`, `updatedby` in `filter[...]`, `filter[any_of]`, and `sort`) on public bundles to prevent author/editor enumeration side-channels. |
 
 > **Full example**:
 > ```bash

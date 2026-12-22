@@ -141,7 +141,7 @@ You can apply the entire schema atomically via `schema.apply` (see [Content Mode
 }
 ```
 
-> **Performance tip (`settings.indexed: true`):** Any field you filter or sort on in public controllers (`slug`, `category`, `published_at`, `author`) should declare `"settings": {"indexed": true}` (indexed `slug`, `url`, and `email` fields also require an explicit `"maxLength"` `<= 255` to fit the `VARCHAR(255)` index column). `SqlEntityQueryPlanner` compiles queries over base entity columns and indexed fields directly into parameterized SQL (`phrame_entity_field_index`) instead of falling back to in-memory PHP evaluation.
+> **Performance tip (`settings.indexed: true`):** Any field you filter or sort on in public controllers (`slug`, `category`, `published_at`, `author`) should declare `"settings": {"indexed": true}` (`string`, `slug`, and `email` default to `maxLength <= 255` and qualify automatically, while indexed `url` fields require an explicit `"maxLength"` `<= 255` to fit the `VARCHAR(255)` index column). `SqlEntityQueryPlanner` compiles queries over base entity columns and indexed fields directly into parameterized SQL (`phrame_entity_field_index`) instead of falling back to in-memory PHP evaluation.
 
 ---
 
