@@ -4,7 +4,7 @@ slug: content-modeling-field-types
 package: phramecms/entity
 category: contracts
 weight: 25
-summary: "Authoritative reference for all 12 built-in field types, storage settings, instance options and constraints, bundle options, entity.list filter/sort operators, and atomic schema.apply batches."
+summary: "Authoritative reference for all built-in field types, storage settings, instance options and constraints, bundle options, entity.list filter/sort operators, and atomic schema.apply batches."
 ---
 
 # Content Modeling & Field Types Reference
@@ -22,14 +22,14 @@ PhrameCMS models content declaratively through `phramecms/entity` configuration 
 All entity type IDs, bundle IDs, and field names are validated by `PhrameCms\Entity\Schema\MachineNameValidator`:
 
 - **Pattern**: `^[a-z][a-z0-9_]*$` (lowercase ASCII letter followed by lowercase letters, digits, or underscores).
-- **Reserved field names** (`FieldStorageDefinition::RESERVED_FIELD_NAMES`): the following 9 base entity column names cannot be used as custom field storage names:
+- **Reserved field names** (`FieldStorageDefinition::RESERVED_FIELD_NAMES`): the following base entity column names cannot be used as custom field storage names:
   `id`, `entity_type`, `bundle`, `revision_id`, `state`, `created_at`, `updated_at`, `created_by`, `updated_by`.
 
 ---
 
-## Built-In Field Types (12 Types)
+## Built-In Field Types
 
-`PhrameCms\Entity\Field\FieldTypeRegistry::withBuiltInTypes()` registers **12 built-in field types** under `PhrameCms\Entity\Field\Type\*`.
+`PhrameCms\Entity\Field\FieldTypeRegistry::withBuiltInTypes()` registers the built-in field types under `PhrameCms\Entity\Field\Type\*`.
 
 > **Option Precedence (`settings` vs. `constraints`)**: Unless noted otherwise below, type-specific options resolved by `AbstractFieldType::resolveOption()` may be set on `field_storage.settings` (shared default across all bundles) and overridden per bundle in `field_instance.constraints` (`constraints` takes precedence over `settings`). Three options are strictly scoped to one layer:
 > - `indexed` — **storage `settings` only** (`FieldStorageDefinition`)

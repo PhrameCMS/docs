@@ -3,7 +3,7 @@ title: "Architecture Overview"
 slug: architecture
 section: architecture
 weight: 20
-summary: "Understand PhrameCMS's AI-first micro-kernel design, topological module DAG, 13 official modules, OperationBus pipeline, and hexagonal PSR boundaries."
+summary: "Understand PhrameCMS's AI-first micro-kernel design, topological module DAG, official modules, OperationBus pipeline, and hexagonal PSR boundaries."
 audience: both
 since_version: "0.1"
 related:
@@ -16,7 +16,7 @@ related:
 
 # Architecture Overview
 
-PhrameCMS is an AI-first, API-native, modular PHP 8.5 CMS built around a minimal micro-kernel (`phramecms/core`) and 13 standalone official Composer modules bundled by the `phramecms/cms` metapackage.
+PhrameCMS is an AI-first, API-native, modular PHP 8.5 CMS built around a minimal micro-kernel (`phramecms/core`) and standalone official Composer modules bundled by the `phramecms/cms` metapackage.
 
 ## AI-First Micro-Kernel Design
 
@@ -28,9 +28,9 @@ PhrameCMS is an AI-first, API-native, modular PHP 8.5 CMS built around a minimal
 - **PSR-14 Event Bus (`EventDispatcher`, `ListenerProvider`)**: Auto-discovers services tagged `phrame.event_subscriber` (`EventSubscriberInterface::SERVICE_TAG`).
 - **Centralized Operation Pipeline (`OperationRegistry`, `OperationBus`)**: Auto-discovers services tagged `phrame.operation` (`OperationRegistry::OPERATION_TAG`) so every transport (HTTP API, MCP, CLI, Admin UI) invokes the exact same validated, authorized, auditable domain logic.
 
-## The 13 Official Modules & Dependency Waves
+## Official Modules & Dependency Waves
 
-The `phramecms/cms` metapackage requires `phramecms/core` plus all 13 official modules. Inspecting each module's `dependencies()` yields the exact runtime dependency graph:
+The `phramecms/cms` metapackage requires `phramecms/core` plus all official modules. Inspecting each module's `dependencies()` yields the exact runtime dependency graph:
 
 ```text
 Wave 0 — Micro-Kernel
@@ -72,7 +72,7 @@ Wave 3 — Interface & Delivery Adapters
 | `phramecms/cli` | `CliModule` | `phrame.cli` | `[]` | Structured CLI (`CliApplication`) with `--json`, `op:list`, `op:describe`, `op:run`, and module command discovery |
 | `phramecms/admin` | `AdminModule` | `phrame.admin` | `['phrame.routing', 'phrame.user', 'phrame.entity', 'phrame.config', 'phrame.theme', 'phrame.form']` | Twig-free Admin UI (`/admin`) for content, schema, config, access, appearance (including conditional Public Site Theme switcher), proposals, and audit — delegating rendering to `phramecms/theme` and form processing to `phramecms/form` |
 
-In `phramecms/skeleton`, `App\AppBootstrap::boot()` registers all 13 official modules (starting with `LoggingModule` so early boot failures are captured), `AppModule`, any installed Composer packages declaring `extra.phramecms.modules` (unless `PHRAME_DISCOVER_COMPOSER_MODULES=0`), and project-local modules from `config/modules.php`.
+In `phramecms/skeleton`, `App\AppBootstrap::boot()` registers all official modules (starting with `LoggingModule` so early boot failures are captured), `AppModule`, any installed Composer packages declaring `extra.phramecms.modules` (unless `PHRAME_DISCOVER_COMPOSER_MODULES=0`), and project-local modules from `config/modules.php`.
 
 ## Centralized `OperationBus` Pipeline
 
