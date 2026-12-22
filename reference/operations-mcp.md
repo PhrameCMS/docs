@@ -233,7 +233,7 @@ Protocol and resource errors return standard JSON-RPC error objects:
 
 ## Built-In `phrame://` MCP Resources
 
-`phramecms/mcp` and `phramecms/logging` register five built-in `McpResourceProviderInterface` services exposing **8 read-only URI / URI-template endpoints** (all returning `mimeType: "application/json"`):
+`phramecms/mcp` and `phramecms/logging` register built-in `McpResourceProviderInterface` services exposing read-only URI and URI-template endpoints (all returning `mimeType: "application/json"`):
 
 | Resource URI / Template | Provider Class | Backing Operation | Listed in `resources/list`? | Description |
 | :--- | :--- | :--- | :-: | :--- |

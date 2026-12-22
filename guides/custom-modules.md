@@ -95,23 +95,7 @@ When `new PhrameCms\Core\Kernel($modules)` is constructed, `PhrameCms\Core\Modul
 1. **Register phase**: Core registers built-in services (`Kernel`, `ClockInterface`, `ListenerProviderInterface`, `EventDispatcherInterface`, `SchemaValidatorInterface`, `IdempotencyStoreInterface`, `AuditLoggerInterface`, `OperationRegistry`, `OperationBus`). `PolicyEnforcerInterface` is intentionally left unbound so authorization fails closed unless a module registers an implementation (`UserModule` binds `RbacPolicyEnforcer`; `AllowAllPolicyEnforcer` is strictly an explicit test/dev-only opt-in). Then `$module->register($builder)` runs for each module in topological order.
 2. **Build & Boot phase**: `$builder->build()` produces an immutable `PhrameCms\Core\Container\Container` (implementing `PhrameCms\Core\Contract\TaggedContainerInterface`), and `$module->boot($container)` runs for each module in topological order.
 
-Official module names for `dependencies()`:
-
-| Module Class | Dependency Constant / Value |
-| :--- | :--- |
-| `PhrameCms\Database\DatabaseModule` | `DatabaseModule::NAME` (`'phrame.database'`) |
-| `PhrameCms\Config\ConfigModule` | `ConfigModule::NAME` (`'phrame.config'`) |
-| `PhrameCms\Routing\RoutingModule` | `RoutingModule::NAME` (`'phrame.routing'`) |
-| `PhrameCms\Theme\ThemeModule` | `ThemeModule::NAME` (`'phrame.theme'`) |
-| `PhrameCms\User\UserModule` | `UserModule::NAME` (`'phrame.user'`) |
-| `PhrameCms\Entity\EntityModule` | `EntityModule::NAME` (`'phrame.entity'`) |
-| `PhrameCms\Proposal\ProposalModule` | `ProposalModule::NAME` (`'phrame.proposal'`) |
-| `PhrameCms\Form\FormModule` | `FormModule::NAME` (`'phrame.form'`) |
-| `PhrameCms\Api\ApiModule` | `ApiModule::NAME` (`'phrame.api'`) |
-| `PhrameCms\Mcp\McpModule` | `McpModule::NAME` (`'phrame.mcp'`) |
-| `PhrameCms\Cli\CliModule` | `'phrame.cli'` |
-| `PhrameCms\Admin\AdminModule` | `AdminModule::NAME` (`'phrame.admin'`) |
-| `App\AppModule` (skeleton) | `AppModule::NAME` (`'phrame.app'`) |
+For the complete table of official module classes and `dependencies()` names (e.g., `DatabaseModule::NAME` / `'phrame.database'`), see [Official Modules & Dependency Waves](architecture.md#official-modules--dependency-waves). Inside `phramecms/skeleton`, the starter project module is `App\AppModule` (`AppModule::NAME`, `'phrame.app'`).
 
 ### DI Container Ergonomics: `autowire()`, `getTyped()`, `taggedAs()`
 
@@ -251,7 +235,7 @@ final readonly class CatalogSubscriber implements EventSubscriberInterface
 2. **Post-save, post-delete, and transition run strictly post-commit**: `EntityPostSaveEvent`, `EntityPostDeleteEvent`, and `EntityTransitionedEvent` fire **only after** the database transaction commits. Downstream side effects (webhooks, search indexing, custom audit rows) never observe uncommitted or rolled-back writes.
 3. **Pre-delete runs before the delete transaction**: `EntityPreDeleteEvent` fires before `runInTransaction()`, allowing listeners to veto deletion by throwing an exception.
 4. **Zero mutation events on `dry_run: true`**:
-   - `EntityCreateOperation` and `EntityUpdateOperation` run dry-run previews through `EntityFieldPreviewer` without calling `DatabaseEntityRepository` — **none** of the 5 `Entity*Event` lifecycle events fire during `dry_run: true`.
+   - `EntityCreateOperation` and `EntityUpdateOperation` run dry-run previews through `EntityFieldPreviewer` without calling `DatabaseEntityRepository` — **none** of the `Entity*Event` lifecycle events fire during `dry_run: true`.
    - `ConfigManager::set()`, `delete()`, `import()`, and `rollback()` return early on `dryRun: true` (or empty diffs) without dispatching `ConfigChangedEvent`.
    - Read-time alter events (`BundleSchemaAlterEvent` and `OpenApiAlterEvent`) run whenever schemas or OpenAPI specs are compiled, including during dry-run validation.
 
@@ -694,7 +678,7 @@ final class CatalogModuleTest extends TestCase
 }
 ```
 
-Inside a `phramecms/skeleton` project, you can boot the complete 13-module stack (including `LoggingModule`, `config/modules.php` discovery, `ThemeModule`, `FormModule`, `AdminModule`, `EntityModule`, `ProposalModule`, and `CliApplication`) directly via:
+Inside a `phramecms/skeleton` project, you can boot the complete official module stack (including `LoggingModule`, `config/modules.php` discovery, `ThemeModule`, `FormModule`, `AdminModule`, `EntityModule`, `ProposalModule`, and `CliApplication`) directly via:
 
 ```php
 $kernel = App\AppBootstrap::boot(new App\AppConfig(
