@@ -4,12 +4,12 @@ slug: service-tags
 package: phramecms/cms
 category: service-tags
 weight: 10
-summary: "Complete reference of all 23 official PhrameCMS DI container service tags, constants, interfaces, priority behavior, and registration snippets."
+summary: "Complete reference of all official PhrameCMS DI container service tags, constants, interfaces, priority behavior, and registration snippets."
 ---
 
 # Service Tags Reference
 
-PhrameCMS modules extend the core runtime and official packages through **23 official DI container service tags**. Each tag is discovered automatically by its owning module when the container builds or boots.
+PhrameCMS modules extend the core runtime and official packages through **official DI container service tags**. Each tag is discovered automatically by its owning module when the container builds or boots.
 
 ## Priority & Resolution Semantics
 
@@ -22,7 +22,7 @@ All tags are managed by `PhrameCms\Core\Container\ContainerBuilder`:
 
 ---
 
-## Summary Table (All 23 Official Service Tags)
+## Summary Table (All Official Service Tags)
 
 | # | Tag String | Constant FQCN | Interface FQCN | Owning Package | Priority Behavior |
 | :-: | :--- | :--- | :--- | :--- | :--- |

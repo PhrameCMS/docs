@@ -185,7 +185,7 @@ final readonly class CatalogModule implements ModuleInterface
 
 ### Extension Points Overview
 
-Custom modules plug into PhrameCMS exclusively via the **23 official DI container service tags** (for example, `phrame.operation`, `phrame.event_subscriber`, `phrame.schema_installer`, `phrame.field_type`, `phrame.entity_url_provider`, `phrame.route_provider`, `phrame.http_middleware`, `phrame.not_found_handler`, `phrame.config_schema`, `phrame.cli_command`, `phrame.mcp_resource_provider`, the four `phramecms/theme` tags, `phrame.field_widget`, the five `phrame.admin_*` tags, and the two `phramecms/logging` tags `phrame.log_handler` and `phrame.log_processor`). See the [Service Tags Reference](../reference/service-tags.md) for every tag string, constant FQCN, interface, priority rule, and copy-paste registration snippet.
+Custom modules plug into PhrameCMS exclusively via the **official DI container service tags** (for example, `phrame.operation`, `phrame.event_subscriber`, `phrame.schema_installer`, `phrame.field_type`, `phrame.entity_url_provider`, `phrame.route_provider`, `phrame.http_middleware`, `phrame.not_found_handler`, `phrame.config_schema`, `phrame.cli_command`, `phrame.mcp_resource_provider`, the `phramecms/theme` tags, `phrame.field_widget`, the `phrame.admin_*` tags, and the `phramecms/logging` tags `phrame.log_handler` and `phrame.log_processor`). See the [Service Tags Reference](../reference/service-tags.md) for every tag string, constant FQCN, interface, priority rule, and copy-paste registration snippet.
 
 ### Operational Logging in Custom Modules
 

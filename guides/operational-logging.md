@@ -314,4 +314,4 @@ Follow the step-by-step [Custom Monolog Handler and Processor Cookbook](../cookb
 - [Security & Production Deployment](security-production.md) — Production environment flags, Nginx configuration, CSRF, and secret hygiene.
 - [Users, RBAC, and AI Agent Tokens](users-rbac-tokens.md) — Managing `log.read`, `log.admin`, `audit.read`, and scoped AI Agent Tokens.
 - [Environment Variables Reference](../reference/env-vars.md) — Full reference of `PHRAME_LOG_*` and runtime environment variables.
-- [Service Tags Reference](../reference/service-tags.md) — All 23 official DI service tags including `phrame.log_handler` and `phrame.log_processor`.
+- [Service Tags Reference](../reference/service-tags.md) — All official DI service tags including `phrame.log_handler` and `phrame.log_processor`.

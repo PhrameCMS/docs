@@ -475,7 +475,7 @@ Package it as a reusable Composer library with auto-discovery in `composer.json`
 
 ## Step 5: Test Completely In-Process Without `AdminModule`
 
-Verify HTML rendering, `/theme/assets/editorial.css` serving, and `templates/site/` override precedence booting **only** `ConfigModule`, `RoutingModule`, `ThemeModule`, and `EditorialThemeModule`:
+Verify HTML rendering, `/theme/assets/editorial.css` serving, custom HTML 404 handling (with `/api/*` RFC 9457 JSON fallback), and `templates/site/` override precedence booting **only** `ConfigModule`, `RoutingModule`, `ThemeModule`, and `EditorialThemeModule`:
 
 ```php
 <?php
