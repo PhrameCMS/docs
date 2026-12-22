@@ -41,8 +41,8 @@ related:
 
 The examples below assume two bundles under the `content` entity type:
 
-- **`content/author`**: `name` (`string`, required), `slug` (`slug`, required, `unique: true`, `indexed: true`), `bio` (`text`, `format: "markdown"`)
-- **`content/article`**: `title` (`string`, required), `slug` (`slug`, required, `unique: true`, `indexed: true`), `summary` (`string`), `body` (`text`, `format: "markdown"`, required), `category` (`string`, `indexed: true`), `published_at` (`datetime`, `indexed: true`), `author` (`entity_reference` targeting `content/author`, `indexed: true`)
+- **`content/author`**: `name` (`string`, required), `slug` (`slug`, required, `unique: true`, `indexed: true`, `maxLength: 120`), `bio` (`text`, `format: "markdown"`)
+- **`content/article`**: `title` (`string`, required), `slug` (`slug`, required, `unique: true`, `indexed: true`, `maxLength: 120`), `summary` (`string`), `body` (`text`, `format: "markdown"`, required), `category` (`string`, `indexed: true`), `published_at` (`datetime`, `indexed: true`), `author` (`entity_reference` targeting `content/author`, `indexed: true`)
 
 You can apply the entire schema atomically via `schema.apply` (see [Content Modeling & Field Types Reference](../reference/content-modeling-field-types.md) for all 12 built-in field types and options):
 
@@ -76,7 +76,7 @@ You can apply the entire schema atomically via `schema.apply` (see [Content Mode
       "entity_type": "content",
       "name": "slug",
       "type": "slug",
-      "settings": { "indexed": true },
+      "settings": { "indexed": true, "maxLength": 120 },
       "instances": [
         { "bundle": "author", "label": "Slug", "required": true, "constraints": { "unique": true }, "weight": 10 },
         { "bundle": "article", "label": "Slug", "required": true, "constraints": { "unique": true }, "weight": 10 }
@@ -139,7 +139,7 @@ You can apply the entire schema atomically via `schema.apply` (see [Content Mode
 }
 ```
 
-> **Performance tip (`settings.indexed: true`):** Any field you filter or sort on in public controllers (`slug`, `category`, `published_at`, `author`) should declare `"settings": {"indexed": true}`. `SqlEntityQueryPlanner` compiles queries over base entity columns and indexed fields directly into parameterized SQL (`phrame_entity_field_index`) instead of falling back to in-memory PHP evaluation.
+> **Performance tip (`settings.indexed: true`):** Any field you filter or sort on in public controllers (`slug`, `category`, `published_at`, `author`) should declare `"settings": {"indexed": true}` (indexed `slug`, `url`, and `email` fields also require an explicit `"maxLength"` `<= 255` to fit the `VARCHAR(255)` index column). `SqlEntityQueryPlanner` compiles queries over base entity columns and indexed fields directly into parameterized SQL (`phrame_entity_field_index`) instead of falling back to in-memory PHP evaluation.
 
 ---
 
@@ -725,7 +725,7 @@ final class DataDrivenPublicSiteTest extends TestCase
 
         $schema->saveFieldStorage(new FieldStorageDefinition('content', 'name', 'string'));
         $schema->saveFieldStorage(new FieldStorageDefinition('content', 'title', 'string'));
-        $schema->saveFieldStorage(new FieldStorageDefinition('content', 'slug', 'slug', settings: ['indexed' => true]));
+        $schema->saveFieldStorage(new FieldStorageDefinition('content', 'slug', 'slug', settings: ['indexed' => true, 'maxLength' => 120]));
         $schema->saveFieldStorage(new FieldStorageDefinition('content', 'summary', 'string'));
         $schema->saveFieldStorage(new FieldStorageDefinition('content', 'body', 'text', settings: ['format' => 'markdown']));
         $schema->saveFieldStorage(new FieldStorageDefinition('content', 'category', 'string', settings: ['indexed' => true]));
