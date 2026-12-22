@@ -102,7 +102,7 @@ When using Docker, prefix CLI commands in the sections below with `./bin/dev exe
 
 ## 3. Run the Idempotent Site Installer
 
-Run `./bin/phrame site:install` (`App\Command\SiteInstallCommand`) to install all registered module database schemas (`SchemaInstallRunner`), create the default `admin` role (`role_admin` with `*`) and administrator account, and optionally mint an initial AI Agent Token:
+Run `./bin/phrame site:install` (`App\Command\SiteInstallCommand`) to install all registered module database schemas (`SchemaInstallRunner`), create the default system roles (`role_admin` with `*` and an empty `role_anonymous` with zero permissions) and administrator account, and optionally mint an initial AI Agent Token:
 
 ```bash
 ./bin/phrame site:install \
@@ -121,7 +121,7 @@ Run `./bin/phrame site:install` (`App\Command\SiteInstallCommand`) to install al
 | `--issue-agent-token` | `false` | Issue a scoped AI Agent Token attributed `on_behalf_of` the admin user |
 | `--agent-name=<name>` | `local-dev-agent` | Display name for the issued AI Agent Token |
 | `--agent-scopes=<csv>` | `*` | Comma-separated permission scopes for the issued AI Agent Token |
-| `--json` | `false` | Emit structured JSON output including `schemas_installed`, `modules_config_created`, `admin_user`, `generated_password`, and `agent_token` |
+| `--json` | `false` | Emit structured JSON output including `schemas_installed`, `modules_config_created`, `anonymous_role_created`, `anonymous_role`, `admin_user`, `generated_password`, and `agent_token` |
 
 `site:install` is idempotent: re-running it never overwrites an existing administrator password, while still installing any newly registered module schemas and issuing a fresh token when `--issue-agent-token` is passed. Record the generated admin password and `plaintext_token` shown once in the output.
 
