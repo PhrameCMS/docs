@@ -45,9 +45,9 @@ All entity type IDs, bundle IDs, and field names are validated by `PhrameCms\Ent
 | `boolean` | `BooleanFieldType` | `boolean` | `{"type": "boolean"}` | None | Yes (`value_bool`) | No |
 | `datetime` | `DateTimeFieldType` | `string` | `{"type": "string", "format": "date-time", "pattern": "..."}` | None | Yes (`value_string`, fixed-width UTC) | No |
 | `json` | `JsonFieldType` | `object \| array` | `{"type": ["object", "array"]}` | `schema` (nested JSON Schema object) | No | No |
-| `slug` | `SlugFieldType` | `string` | `{"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"}` | `minLength`, `maxLength` | Yes (`value_string`, requires explicit `maxLength <= 255`) | Yes |
-| `url` | `UrlFieldType` | `string` | `{"type": "string", "format": "uri"}` | `allowed_schemes` (storage `settings` only, default `["http", "https"]`), `minLength`, `maxLength` | Yes (`value_string`, requires explicit `maxLength <= 255`) | Yes |
-| `email` | `EmailFieldType` | `string` | `{"type": "string", "format": "email"}` | `minLength`, `maxLength` | Yes (`value_string`, requires explicit `maxLength <= 255`) | Yes |
+| `slug` | `SlugFieldType` | `string` | `{"type": "string", "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$", "maxLength": 255}` (default) | `minLength`, `maxLength` (default `255`) | Yes (`value_string`, `maxLength <= 255`) | Yes |
+| `url` | `UrlFieldType` | `string` | `{"type": "string", "format": "uri"}` | `allowed_schemes` (storage `settings` only, default `["http", "https"]`), `minLength`, `maxLength` (unbounded unless explicit) | Yes (`value_string`, requires explicit `maxLength <= 255`) | Yes |
+| `email` | `EmailFieldType` | `string` | `{"type": "string", "format": "email", "maxLength": 254}` (default) | `minLength`, `maxLength` (default `254`) | Yes (`value_string`, `maxLength <= 255`) | Yes |
 | `color` | `ColorFieldType` | `string` | `{"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"}` | None | Yes (`value_string`) | Yes |
 | `entity_reference` | `EntityReferenceFieldType` | `string` (target entity ID) | `{"type": "string", "minLength": 1, "x-target-entity-type": "..."}` | `target_entity_type` (required), `target_bundles` (optional non-empty list) | Yes (`value_string`) | Yes |
 
@@ -60,9 +60,9 @@ All entity type IDs, bundle IDs, and field names are validated by `PhrameCms\Ent
 - **`boolean`**: Strict JSON boolean (`true` / `false`).
 - **`datetime`**: Strict ISO-8601 / RFC 3339 timestamp **with explicit timezone** (`Z` or `±HH:MM`), matching `^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:[Zz]|[+-]\d{2}:\d{2})$`. Normalized to canonical UTC (`Y-m-d\TH:i:s\Z`, or trimmed fractional seconds + `Z`).
 - **`json`**: Structured JSON object or array (scalar root values are rejected). Optional `schema` accepts a non-empty JSON Schema object (with string keys) to validate nested properties; if `type` is omitted from `schema`, it defaults to `["object", "array"]`.
-- **`slug`**: Lowercase URL-safe kebab-case identifier matching `^[a-z0-9]+(?:-[a-z0-9]+)*$`. Optional `minLength` and `maxLength`.
-- **`url`**: Valid RFC 3986 URL without whitespace or control characters. Storage `settings.allowed_schemes` defaults to `["http", "https"]` (`UrlFieldType::DEFAULT_ALLOWED_SCHEMES`) and must be a non-empty list of lowercase schemes (`^[a-z][a-z0-9+.-]*$`). Dangerous schemes (`javascript`, `data`, `vbscript`, `file` — `UrlFieldType::DANGEROUS_SCHEMES`) are unconditionally rejected. Optional `minLength` and `maxLength`.
-- **`email`**: Validated via `FILTER_VALIDATE_EMAIL`; rejects leading/trailing whitespace and ASCII control characters. Optional `minLength` and `maxLength`.
+- **`slug`**: Lowercase URL-safe kebab-case identifier matching `^[a-z0-9]+(?:-[a-z0-9]+)*$`. `maxLength` defaults to `255` (`SlugFieldType::DEFAULT_MAX_LENGTH`) when omitted. Supports optional `minLength` and `maxLength`.
+- **`url`**: Valid RFC 3986 URL without whitespace or control characters. Storage `settings.allowed_schemes` defaults to `["http", "https"]` (`UrlFieldType::DEFAULT_ALLOWED_SCHEMES`) and must be a non-empty list of lowercase schemes (`^[a-z][a-z0-9+.-]*$`). Dangerous schemes (`javascript`, `data`, `vbscript`, `file` — `UrlFieldType::DANGEROUS_SCHEMES`) are unconditionally rejected. Optional `minLength` and `maxLength` (unbounded unless explicitly set).
+- **`email`**: Validated via `FILTER_VALIDATE_EMAIL`; rejects leading/trailing whitespace and ASCII control characters. `maxLength` defaults to `254` (`EmailFieldType::DEFAULT_MAX_LENGTH`) when omitted. Supports optional `minLength` and `maxLength`.
 - **`color`**: 6-digit hex color matching `^#[0-9a-fA-F]{6}$`, normalized to lowercase (`#rrggbb`).
 - **`entity_reference`**: Non-blank target entity ID string. Requires `target_entity_type` (valid machine name) in either `storage.settings` or `instance.constraints`, and optionally restricts allowed bundles via `target_bundles` (non-empty list of bundle machine names). Emits `x-target-entity-type` and optional `x-target-bundles` in the compiled bundle schema. On save, `EntityFieldValidator` verifies the target entity exists and matches the configured entity type and bundles, and `DatabaseEntityRepository` maintains the `phrame_entity_references` index for `entity.references` and delete protection.
 
@@ -94,7 +94,7 @@ Reusable field storages belong to an entity type (`field.storage.<entity_type>.<
 Setting `"settings": {"indexed": true}` populates typed rows in `phrame_entity_field_index` (`value_string`, `value_int`, `value_float`, `value_bool`) so `entity.list` can compile SQL `WHERE` / `ORDER BY` queries via `SqlEntityQueryPlanner` instead of falling back to in-memory PHP evaluation.
 
 - **Indexable types**: `string`, `slug`, `url`, `email`, `color`, `datetime`, `entity_reference`, `integer`, `float`, `boolean` (`text` and `json` are not indexed).
-- **255-character bound**: For `string`, `slug`, `url`, and `email` (`ConfigEntitySchemaRegistry::BOUNDED_INDEXED_STRING_TYPES`), enabling `indexed: true` requires a compiled `maxLength <= 255` (`ConfigEntitySchemaRegistry::MAX_INDEXED_STRING_LENGTH`). Because `string` defaults to `maxLength: 255`, it qualifies automatically unless overridden above `255`; `slug`, `url`, and `email` require an explicit `maxLength <= 255` in storage `settings` (validated when saving the field storage), and any per-bundle `constraints.maxLength` override must also remain `<= 255`.
+- **255-character bound**: For `string`, `slug`, `url`, and `email` (`ConfigEntitySchemaRegistry::BOUNDED_INDEXED_STRING_TYPES`), enabling `indexed: true` requires a compiled `maxLength <= 255` (`ConfigEntitySchemaRegistry::MAX_INDEXED_STRING_LENGTH`). Because `string` (default `255`), `slug` (default `255`), and `email` (default `254`) enforce default `maxLength <= 255`, they qualify automatically unless overridden above `255`; `url` remains unbounded by default and therefore still requires an explicit `maxLength <= 255` in storage `settings` (validated when saving the field storage). Any per-bundle `constraints.maxLength` override on an indexed field must also remain `<= 255`.
 
 ---
 
@@ -122,7 +122,7 @@ When `"api_visible": false` is set on a field instance, `PhrameCms\Api\Support\F
 - Omitted from `GET /api/v1/openapi.json` component schemas.
 - Stripped from JSON:API resource `attributes`, revision payloads, and dry-run/mutation `diff` snapshots.
 - Excluded from `?include=` sideloading for `entity_reference` fields.
-- Rejected with HTTP `422` if referenced in JSON:API `?filter[...]` or `?sort=...` parameters.
+- Rejected with HTTP `422` if referenced in JSON:API `?filter[...]` (including `?filter[any_of]`) or `?sort=...` parameters.
 - Remains readable and writable via authenticated `/admin/content`, CLI (`./bin/phrame`), and direct `OperationBus` / MCP operations (subject to entity RBAC permissions).
 
 ### Supported `constraints` Keys

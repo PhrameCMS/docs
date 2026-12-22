@@ -1,6 +1,6 @@
 {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "$id": "https://phramecms.dev/schemas/docs-frontmatter.schema.json",
+    "$id": "https://phramecms.org/schemas/docs-frontmatter.schema.json",
     "title": "PhrameCMS Documentation Frontmatter Schema",
     "description": "Canonical YAML frontmatter contract for PhrameCMS/docs bundles (guides/, cookbook/, reference/), mirrored 1:1 by the doc entity model in PhrameCMS/website.",
     "x-bundle-directories": {
