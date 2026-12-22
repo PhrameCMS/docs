@@ -398,7 +398,21 @@ $items = $result->data['items'];
 
 Two important notes when using `OperationBus` for public reads:
 
-1. **Grant `role_anonymous` explicitly**: `role_anonymous` is deny-by-default. Grant `entity.content.article.read_published` (and `entity.content.author.read_published` if resolving authors) to `role_anonymous` via `/admin/roles` or `role.create` / `role.update`. When only `read_published` is granted, `EntityListOperation` and `EntityGetOperation` enforce `WorkflowState::Published` automatically.
+1. **Grant `role_anonymous` explicitly**: `./bin/phrame site:install` pre-seeds `role_anonymous` with zero permissions (`permissions: []`, deny-by-default). Grant `entity.content.article.read_published` (and `entity.content.author.read_published` if resolving authors) either in **`/admin/roles`** (which provides safe `*.read_published` checkboxes plus an **Initialize Anonymous Role (`role_anonymous`)** button if the role is absent) or via `role.update` (MCP tool `role_update`):
+
+   ```bash
+   ./bin/phrame op:run role.update \
+     --scopes='role.admin,entity.content.article.read_published,entity.content.author.read_published' \
+     --input='{
+       "role_id": "role_anonymous",
+       "permissions": [
+         "entity.content.article.read_published",
+         "entity.content.author.read_published"
+       ]
+     }' --json
+   ```
+
+   If `role_anonymous` does not yet exist (for example, on an upgraded database or custom kernel without `site:install`), call `role.create` (MCP tool `role_create`) with **`"id": "role_anonymous"`** explicitly — omitting `"id"` generates a random `role_<hex>` ID that `AuthenticatedActor::anonymous()` never resolves. When only `read_published` is granted, `EntityListOperation` and `EntityGetOperation` enforce `WorkflowState::Published` automatically. See [Users, RBAC, and AI Agent Tokens](../guides/users-rbac-tokens.md#anonymous-public-reads-role_anonymous--optional_auth) for full Admin UI, CLI, and MCP examples.
 2. **Zero audit-table write amplification by default**: With `PHRAME_AUDIT_READS=0` (the default), successful read-only (`mutatesState: false`) calls through `OperationBus` do **not** write rows to `phrame_audit_log`, while authorization denials (`AuthorizationException`) and execution failures are still audited. See [Users, RBAC, and AI Agent Tokens](../guides/users-rbac-tokens.md#immutable-audit-trail) and [Environment Variables Reference](../reference/env-vars.md).
 
 ---

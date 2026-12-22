@@ -274,8 +274,8 @@ All API errors return `Content-Type: application/problem+json` via `ApiResponder
 
 ### Opt-In `role_anonymous` Access Model
 
-1. **Deny by default**: When a request arrives without an `Authorization` header, `BearerAuthMiddleware` attaches `AuthenticatedActor::anonymous()` (`role_anonymous`) and `phrame.anonymous = true`. Because `role_anonymous` is not pre-seeded, unauthenticated requests fail closed with **`401 Unauthorized`** (`WWW-Authenticate: Bearer`).
-2. **Explicit per-bundle grant**: Grant `entity.<entity_type>.<bundle>.read_published` to `role_anonymous` (via `/admin/roles` or `role.create` / `role.update`) to expose published items of that bundle publicly.
+1. **Deny by default**: When a request arrives without an `Authorization` header, `BearerAuthMiddleware` attaches `AuthenticatedActor::anonymous()` (`role_anonymous`) and `phrame.anonymous = true`. Because `./bin/phrame site:install` pre-seeds `role_anonymous` with zero permissions (`permissions: []`) — and an absent `role_anonymous` likewise resolves to zero permissions — unauthenticated requests fail closed with **`401 Unauthorized`** (`WWW-Authenticate: Bearer`).
+2. **Explicit per-bundle grant**: Grant `entity.<entity_type>.<bundle>.read_published` to `role_anonymous` via `/admin/roles` (using the safe `*.read_published` checkboxes, or **Initialize Anonymous Role (`role_anonymous`)** if absent) or via `role.update` (`"role_id": "role_anonymous"`) / `role.create` (passing `"id": "role_anonymous"` explicitly when absent) to expose published items of that bundle publicly. See [Users, RBAC, and AI Agent Tokens](../guides/users-rbac-tokens.md#anonymous-public-reads-role_anonymous--optional_auth) for copy-paste examples.
 3. **Strict published-only boundary**:
    - Anonymous collection queries automatically filter to `state = published`. Requesting `?filter[state]=draft`, `in_review`, or `archived` is rejected with **`401 Unauthorized`** (while `?filter[state]=published` succeeds).
    - Requesting an unpublished entity by ID on a public bundle returns **`404 Not Found`** so draft IDs cannot be distinguished from nonexistent IDs.
