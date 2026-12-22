@@ -185,7 +185,7 @@ final readonly class CatalogModule implements ModuleInterface
 
 ### Extension Points Overview
 
-Custom modules plug into PhrameCMS exclusively via the **22 official DI container service tags** (for example, `phrame.operation`, `phrame.event_subscriber`, `phrame.schema_installer`, `phrame.field_type`, `phrame.entity_url_provider`, `phrame.route_provider`, `phrame.http_middleware`, `phrame.config_schema`, `phrame.cli_command`, `phrame.mcp_resource_provider`, the four `phramecms/theme` tags, `phrame.field_widget`, the five `phrame.admin_*` tags, and the two `phramecms/logging` tags `phrame.log_handler` and `phrame.log_processor`). See the [Service Tags Reference](../reference/service-tags.md) for every tag string, constant FQCN, interface, priority rule, and copy-paste registration snippet.
+Custom modules plug into PhrameCMS exclusively via the **official DI container service tags** (for example, `phrame.operation`, `phrame.event_subscriber`, `phrame.schema_installer`, `phrame.field_type`, `phrame.entity_url_provider`, `phrame.route_provider`, `phrame.http_middleware`, `phrame.not_found_handler`, `phrame.config_schema`, `phrame.cli_command`, `phrame.mcp_resource_provider`, the `phramecms/theme` tags, `phrame.field_widget`, the `phrame.admin_*` tags, and the `phramecms/logging` tags `phrame.log_handler` and `phrame.log_processor`). See the [Service Tags Reference](../reference/service-tags.md) for every tag string, constant FQCN, interface, priority rule, and copy-paste registration snippet.
 
 ### Operational Logging in Custom Modules
 
@@ -344,7 +344,7 @@ final readonly class CatalogRouteProvider implements RouteProviderInterface
 
 ### Opt-In Security Headers (`SecurityHeadersMiddleware`)
 
-`PhrameCms\Routing\Middleware\SecurityHeadersMiddleware` is an opt-in PSR-15 middleware that attaches configurable `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` (preserving an existing `no-referrer` header on sensitive responses), and `Cache-Control` headers to requests matching a configured `$pathPrefix`. `RoutingModule` does not register it globally by default so API and custom frontends stay in control; `AdminSecurityHeadersMiddleware` is a thin wrapper delegating to `SecurityHeadersMiddleware` for `/admin` and `/admin/assets/`.
+`PhrameCms\Routing\Middleware\SecurityHeadersMiddleware` is an opt-in PSR-15 middleware that attaches configurable `Content-Security-Policy`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` (preserving an existing `no-referrer` header on sensitive responses), and `Cache-Control` headers to requests matching a configured `$pathPrefix` while skipping any `$excludePrefixes` (for example, `['/api', '/mcp', '/admin']` when mounted at `'/'`). If a downstream response already emits a `Content-Security-Policy` header (such as `StaticAssetResponder`'s sandboxed SVG CSP), `SecurityHeadersMiddleware` preserves it rather than overwriting it. Its default CSP enforces `style-src 'self'` and `script-src 'self'`, so inline `style="..."` attributes and inline scripts are blocked unless you pass a custom `$contentSecurityPolicy`. `RoutingModule` does not register it globally by default so API and custom frontends stay in control; `AdminSecurityHeadersMiddleware` is a thin wrapper delegating to `SecurityHeadersMiddleware` for `/admin` and `/admin/assets/`.
 
 Public themes and custom modules can register their own instance tagged with `HttpKernel::MIDDLEWARE_TAG` (pass `htmlCacheControl: null` when public HTML pages should remain cacheable):
 
@@ -570,7 +570,9 @@ See the [CSRF-Protected Public Web Form Cookbook](../cookbook/csrf-protected-pub
 
 `phramecms/skeleton` ships `App\ModuleDiscovery` wired into `App\AppBootstrap::boot()`, so custom modules work uniformly across `public/index.php`, `bin/phrame`, and `bin/phrame-mcp` with zero entrypoint edits:
 
-1. **Project-local modules (`config/modules.php`)**:
+1. **Project-local modules (`modules/<Feature>/` + `config/modules.php`)**:
+
+`phramecms/skeleton`'s `composer.json` maps `"Modules\\": "modules/"` in PSR-4 autoloading (`"App\\": "src/"` is reserved for skeleton application wiring). Place site-specific modules under `modules/<Feature>/` (namespace `Modules\<Feature>\`, matching `config/modules.php.example`) — for example `modules/Catalog/CatalogModule.php` (`Modules\Catalog\CatalogModule`) — and register them in `config/modules.php`:
 
 ```php
 <?php
@@ -578,8 +580,8 @@ See the [CSRF-Protected Public Web Form Cookbook](../cookbook/csrf-protected-pub
 declare(strict_types=1);
 
 return [
-    App\Module\Catalog\CatalogModule::class,
-    new App\Module\Custom\CustomModule(apiKey: $_ENV['CUSTOM_KEY'] ?? ''),
+    Modules\Catalog\CatalogModule::class,
+    new Modules\Custom\CustomModule(apiKey: $_ENV['CUSTOM_KEY'] ?? ''),
 ];
 ```
 

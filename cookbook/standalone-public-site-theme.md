@@ -36,9 +36,11 @@ It automatically integrates with:
 1. `EditorialSiteTheme` implementing `SiteThemeInterface` (`phrame.site_theme`)
 2. Base layout and page templates (`templates/layout.html.twig`, `templates/home.html.twig`, `templates/404.html.twig`) + static stylesheet (`assets/editorial.css`)
 3. `SiteController` rendering public HTML responses strictly through `HtmlResponderInterface`
-4. `EditorialRouteProvider` registering public routes + opt-in `SecurityHeadersMiddleware`
+4. `EditorialRouteProvider` registering public routes, `EditorialNotFoundHandler` implementing `NotFoundHandlerInterface` (`phrame.not_found_handler`), and opt-in `SecurityHeadersMiddleware` (with `excludePrefixes: ['/api', '/mcp', '/admin']`)
 5. `EditorialThemeModule` and `composer.json` with `extra.phramecms.modules` auto-discovery
-6. An in-process PHPUnit test booting **without `AdminModule`** to verify HTML rendering, `/theme/assets/editorial.css` serving, and project override precedence
+6. An in-process PHPUnit test booting **without `AdminModule`** to verify HTML rendering, `/theme/assets/editorial.css` serving, custom HTML 404 handling (with `/api/*` JSON fallback), and project override precedence
+
+> **Project-Local Setup in `phramecms/skeleton`:** Building a site directly inside a `phramecms/skeleton` project rather than a standalone Composer package? `skeleton/composer.json` already depends on `phramecms/cms` and maps `"Modules\\": "modules/"` via PSR-4. Place your files under `modules/Site/` (namespace `Modules\Site\`, templates in `modules/Site/templates/`, assets in `modules/Site/assets/`), use `__DIR__ . '/templates'` and `__DIR__ . '/assets/...'` when `SiteTheme` lives directly in `modules/Site/`, and register `Modules\Site\SiteModule::class` in `config/modules.php` (copied from `config/modules.php.example` by `./bin/phrame site:install`). Skip the standalone `composer.json` / `extra.phramecms.modules` step — `App\ModuleDiscovery` loads `config/modules.php` across HTTP, CLI, and MCP automatically, and registering `GET /` at default priority (`0`) cleanly overrides `App\Routing\WelcomeRouteProvider` (priority `-1000`).
 
 ---
 
@@ -279,7 +281,7 @@ final readonly class SiteController
 
 ---
 
-## Step 4: Register Public Routes, Security Headers, and the Module
+## Step 4: Register Public Routes, Custom 404 Handler, Security Headers, and the Module
 
 Create `src/Routing/EditorialRouteProvider.php`:
 
@@ -316,6 +318,53 @@ final readonly class EditorialRouteProvider implements RouteProviderInterface
 }
 ```
 
+Create `src/Routing/EditorialNotFoundHandler.php` implementing `PhrameCms\Routing\Contract\NotFoundHandlerInterface` (`phrame.not_found_handler`) to wire `SiteController::notFound()` for unmatched public `GET`/`HEAD` paths while letting `/api`, `/mcp`, `/admin`, and non-read requests fall through to RFC 9457 `ProblemDetailsResponder`:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace Acme\EditorialTheme\Routing;
+
+use Acme\EditorialTheme\Http\SiteController;
+use PhrameCms\Routing\Contract\NotFoundHandlerInterface;
+use PhrameCms\Routing\Exception\RouteNotFoundException;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+
+final readonly class EditorialNotFoundHandler implements NotFoundHandlerInterface
+{
+    /** @var list<string> */
+    private const array EXCLUDED_PREFIXES = ['/api', '/mcp', '/admin'];
+
+    public function __construct(
+        private SiteController $controller,
+    ) {}
+
+    public function handleNotFound(
+        ServerRequestInterface $request,
+        RouteNotFoundException $exception,
+    ): ?ResponseInterface {
+        $method = $exception->method() ?? strtoupper(trim($request->getMethod()));
+        if (!in_array($method, ['GET', 'HEAD'], true)) {
+            return null;
+        }
+
+        $trimmed = trim($exception->path() ?? $request->getUri()->getPath(), '/');
+        $path = $trimmed === '' ? '/' : '/' . $trimmed;
+
+        foreach (self::EXCLUDED_PREFIXES as $prefix) {
+            if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
+                return null;
+            }
+        }
+
+        return $this->controller->notFound($request);
+    }
+}
+```
+
 Create `src/EditorialThemeModule.php`. Notice `dependencies()` requires only `RoutingModule::NAME` and `ThemeModule::NAME` — **not** `AdminModule::NAME`:
 
 ```php
@@ -326,9 +375,11 @@ declare(strict_types=1);
 namespace Acme\EditorialTheme;
 
 use Acme\EditorialTheme\Http\SiteController;
+use Acme\EditorialTheme\Routing\EditorialNotFoundHandler;
 use Acme\EditorialTheme\Routing\EditorialRouteProvider;
 use PhrameCms\Core\Contract\ContainerBuilderInterface;
 use PhrameCms\Core\Contract\ModuleInterface;
+use PhrameCms\Routing\Contract\NotFoundHandlerInterface;
 use PhrameCms\Routing\Contract\RouteProviderInterface;
 use PhrameCms\Routing\HttpKernel;
 use PhrameCms\Routing\Middleware\SecurityHeadersMiddleware;
@@ -357,6 +408,7 @@ final readonly class EditorialThemeModule implements ModuleInterface
         $builder->autowire(EditorialSiteTheme::class, [SiteThemeInterface::SERVICE_TAG]);
         $builder->autowire(SiteController::class);
         $builder->autowire(EditorialRouteProvider::class, [RouteProviderInterface::SERVICE_TAG]);
+        $builder->autowire(EditorialNotFoundHandler::class, [NotFoundHandlerInterface::SERVICE_TAG]);
 
         // Optional: attach strict CSP & security headers for public HTML and /theme/assets/
         $builder->singleton(
@@ -365,6 +417,7 @@ final readonly class EditorialThemeModule implements ModuleInterface
                 pathPrefix: '/',
                 assetsPrefix: '/theme/assets/',
                 htmlCacheControl: null,
+                excludePrefixes: ['/api', '/mcp', '/admin'],
             ),
         );
         $builder->tag('acme.editorial.security_headers', HttpKernel::MIDDLEWARE_TAG, priority: 190);
@@ -373,6 +426,12 @@ final readonly class EditorialThemeModule implements ModuleInterface
     public function boot(ContainerInterface $container): void {}
 }
 ```
+
+### Security Headers (`style-src 'self'`, `excludePrefixes`) and Custom 404 Behavior
+
+- **No inline `style="..."` attributes under default CSP**: `SecurityHeadersMiddleware::DEFAULT_CONTENT_SECURITY_POLICY` enforces `style-src 'self'` and `script-src 'self'`. Inline `style="..."` attributes, `<style>` blocks, and inline `<script>` tags in Twig templates will trigger browser CSP violations. Keep styling in allowlisted theme stylesheets (such as `/theme/assets/editorial.css`), or pass an explicit `contentSecurityPolicy:` argument if your theme intentionally needs different directives.
+- **Exclude API, MCP, and Admin prefixes**: When mounting `SecurityHeadersMiddleware` at `pathPrefix: '/'`, always pass `excludePrefixes: ['/api', '/mcp', '/admin']` so JSON:API, MCP, and Admin responses stay untouched (`AdminSecurityHeadersMiddleware` already manages `/admin` at priority `200`). Downstream handlers that already set `Content-Security-Policy` (such as `StaticAssetResponder`'s sandboxed CSP on `image/svg+xml`) are preserved automatically instead of overwritten.
+- **How `NotFoundHandlerInterface` works**: `HttpKernel` invokes services tagged with `NotFoundHandlerInterface::SERVICE_TAG` (`phrame.not_found_handler`) in descending priority order only when routing throws `RouteNotFoundException` (never on `405` or `500` responses). The first non-`null` response wins and is passed through global middlewares on a synthetic public route (`phrame.not_found`), so `SecurityHeadersMiddleware` and `X-Correlation-Id` still apply. Returning `null` for `/api`, `/mcp`, and `/admin` preserves RFC 9457 `application/problem+json` 404 responses on those endpoints.
 
 Package it as a reusable Composer library with auto-discovery in `composer.json`:
 
@@ -383,7 +442,7 @@ Package it as a reusable Composer library with auto-discovery in `composer.json`
   "require": {
     "php": "^8.5",
     "phramecms/core": "^0.2",
-    "phramecms/routing": "^0.2.1",
+    "phramecms/routing": "^0.3.3",
     "phramecms/theme": "^0.3"
   },
   "autoload": {
@@ -416,7 +475,7 @@ Package it as a reusable Composer library with auto-discovery in `composer.json`
 
 ## Step 5: Test Completely In-Process Without `AdminModule`
 
-Verify HTML rendering, `/theme/assets/editorial.css` serving, and `templates/site/` override precedence booting **only** `ConfigModule`, `RoutingModule`, `ThemeModule`, and `EditorialThemeModule`:
+Verify HTML rendering, `/theme/assets/editorial.css` serving, custom HTML 404 handling (with `/api/*` RFC 9457 JSON fallback), and `templates/site/` override precedence booting **only** `ConfigModule`, `RoutingModule`, `ThemeModule`, and `EditorialThemeModule`:
 
 ```php
 <?php
@@ -476,7 +535,19 @@ final class EditorialSiteThemeTest extends TestCase
             $missing = $http->handle(new ServerRequest('GET', '/theme/assets/unknown.css'));
             self::assertSame(404, $missing->getStatusCode());
 
-            // 3. Project template override takes precedence over theme template (fresh Kernel / renderer)
+            // 3. Unmatched public page renders 404.html.twig with security headers; /api/* falls through to JSON
+            $publicNotFound = $http->handle(new ServerRequest('GET', '/does-not-exist'));
+            self::assertSame(404, $publicNotFound->getStatusCode());
+            self::assertSame('text/html; charset=utf-8', $publicNotFound->getHeaderLine('Content-Type'));
+            self::assertStringContainsString('Page not found', (string) $publicNotFound->getBody());
+            self::assertStringContainsString("style-src 'self'", $publicNotFound->getHeaderLine('Content-Security-Policy'));
+
+            $apiNotFound = $http->handle(new ServerRequest('GET', '/api/v1/does-not-exist'));
+            self::assertSame(404, $apiNotFound->getStatusCode());
+            self::assertSame('application/problem+json', $apiNotFound->getHeaderLine('Content-Type'));
+            self::assertSame('', $apiNotFound->getHeaderLine('Content-Security-Policy'));
+
+            // 4. Project template override takes precedence over theme template (fresh Kernel / renderer)
             file_put_contents($overrideDir . '/home.html.twig', '<h1>Custom Override: {{ theme.site_name }}</h1>');
 
             $overrideKernel = new Kernel([
@@ -508,6 +579,6 @@ final class EditorialSiteThemeTest extends TestCase
 - [Building a Data-Driven Public Site](data-driven-public-site.md) — Query published entities via `EntityRepositoryInterface` + `EntityQuery`, resolve `entity_reference` relations, render `|markdown`, and wire `EntityUrlProviderInterface`.
 - [Architecture Overview](../guides/architecture.md) — Dependency waves and hexagonal Twig boundaries in `phramecms/theme`.
 - [Custom Modules Guide](../guides/custom-modules.md) — Public site theming, template override precedence, and Composer auto-discovery.
-- [Service Tags Reference](../reference/service-tags.md) — Details for `phrame.site_theme`, `phrame.site_template_namespace`, `phrame.site_asset_provider`, and `phrame.template_filter_provider`.
+- [Service Tags Reference](../reference/service-tags.md) — Details for `phrame.site_theme`, `phrame.site_template_namespace`, `phrame.site_asset_provider`, `phrame.template_filter_provider`, and `phrame.not_found_handler`.
 - [Environment Variables Reference](../reference/env-vars.md) — `PHRAME_SITE_TEMPLATES_DIR` and `PHRAME_SITE_ASSETS_DIR`.
 - [CSRF-Protected Public Web Form](csrf-protected-public-web-form.md) — Add interactive `phramecms/form` forms inside your public theme.
