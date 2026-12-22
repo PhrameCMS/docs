@@ -38,10 +38,10 @@ This separation is a core AI safety invariant: attributing an AI Agent Token to 
 
 #### Option A: Admin UI Workflow (`/admin/roles`)
 
-1. Open **`/admin/roles`** as a user with `role.admin`.
+1. Open **`/admin/roles`** as a user with `role.read` and `role.admin` (plus the permissions you plan to grant and any existing permissions on `role_anonymous` — or `*`, such as the default administrator).
 2. **Pre-seeded installs**: `role_anonymous` (`Anonymous Visitor`) appears as a protected system role alongside `role_admin`. Click **Edit** (`/admin/roles?edit_role=role_anonymous`).
 3. **Upgraded databases or non-skeleton installs where `role_anonymous` does not yet exist**: Click **Initialize Anonymous Role (`role_anonymous`)** (`POST /admin/roles/initialize-anonymous`) to idempotently create `role_anonymous` with zero permissions, then edit it.
-4. On the edit form, PhrameCMS displays a **Public Anonymous Access Warning** and scopes the standard permission checkboxes strictly to safe `*.read_published` permissions (excluding wildcards and write/unpublished-read permissions). Any pre-existing custom permissions granted outside that matrix (for example via CLI or MCP) are highlighted in a warning banner inside the custom permissions box so they are preserved unless intentionally removed. Use **Dry-Run Preview** to inspect the diff before saving live.
+4. On the edit form, PhrameCMS displays a **Public Anonymous Access Warning** and scopes the standard permission checkboxes strictly to safe `*.read_published` permissions (excluding wildcards and write/unpublished-read permissions). Any pre-existing custom permissions granted outside that matrix (for example via CLI or MCP) are highlighted in a warning banner inside the custom permissions box so they are preserved unless intentionally removed. Click **Preview Changes (Dry Run)** to inspect the diff before saving live.
 
 #### Option B: CLI & MCP Workflow (`role.update` / `role.create`)
 
