@@ -146,7 +146,7 @@ Because unauthenticated routes (`meta: ['public' => true]`) bypass `SessionAuthM
   - `X-Content-Type-Options: nosniff`
   - `Referrer-Policy: same-origin` (preserving `no-referrer` on sensitive flows like one-time login links)
   - `Cache-Control: no-store` on HTML responses (and `public, max-age=3600` on `/admin/assets/` 2xx–3xx responses when `Cache-Control` is not already set)
-- **Public themes & custom prefixes (opt-in)**: `RoutingModule` does **not** attach `SecurityHeadersMiddleware` globally so JSON APIs and custom frontends choose their own caching and CSP policy. To harden a public theme or custom path prefix without depending on `phramecms/admin`, register `PhrameCms\Routing\Middleware\SecurityHeadersMiddleware` tagged with `HttpKernel::MIDDLEWARE_TAG`:
+- **Public themes & custom prefixes (opt-in)**: `RoutingModule` does **not** attach `SecurityHeadersMiddleware` globally so JSON APIs and custom frontends choose their own caching and CSP policy. To harden a public theme or custom path prefix without depending on `phramecms/admin`, register `PhrameCms\Routing\Middleware\SecurityHeadersMiddleware` tagged with `HttpKernel::MIDDLEWARE_TAG`. When mounting at `pathPrefix: '/'`, pass `excludePrefixes: ['/api', '/mcp', '/admin']` so JSON:API, MCP, and Admin responses stay untouched:
 
 ```php
 use PhrameCms\Routing\HttpKernel;
@@ -161,12 +161,14 @@ $builder->singleton(
         contentSecurityPolicy: SecurityHeadersMiddleware::DEFAULT_CONTENT_SECURITY_POLICY,
         htmlCacheControl: null, // keep public HTML cacheable (default is 'no-store')
         assetCacheControl: 'public, max-age=86400',
+        excludePrefixes: ['/api', '/mcp', '/admin'],
     ),
 );
 $builder->tag('app.public_security_headers', HttpKernel::MIDDLEWARE_TAG, priority: 190);
 ```
 
-Because `AdminSecurityHeadersMiddleware` runs at priority `200` (outermost) and your public middleware runs at priority `190` (or scopes to a non-`/admin` `$pathPrefix`), Admin responses still receive `AdminSecurityHeadersMiddleware`'s strict `/admin` CSP and `Cache-Control: no-store` headers.
+- **Prefix isolation & downstream CSP preservation**: Passing `excludePrefixes: ['/api', '/mcp', '/admin']` ensures `/api` and `/mcp` keep their own headers and `/admin` remains managed exclusively by `AdminSecurityHeadersMiddleware` (priority `200`, strict `/admin` CSP and `Cache-Control: no-store`). In addition, `SecurityHeadersMiddleware` preserves any `Content-Security-Policy` header already set by a downstream handler (for example, `StaticAssetResponder`'s sandboxed CSP on `image/svg+xml`) instead of overwriting it.
+- **No inline styles or scripts under default CSP**: `SecurityHeadersMiddleware::DEFAULT_CONTENT_SECURITY_POLICY` enforces `style-src 'self'` and `script-src 'self'`, which blocks inline `style="..."` attributes, `<style>` blocks, and inline `<script>` tags in rendered templates. Serve stylesheets and scripts from allowlisted static asset routes (such as `/theme/assets/`), or pass an explicit `contentSecurityPolicy:` override when your frontend intentionally requires different directives.
 
 ## 5. Secret Hygiene
 
