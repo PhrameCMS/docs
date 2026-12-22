@@ -475,4 +475,4 @@ To inspect the resulting compiled JSON Schema for any bundle at any time, run:
   --json
 ```
 
-See also [Operations & MCP Reference](./operations-mcp.md) and [CLI Commands Reference](./cli-commands.md).
+See also [HTTP JSON:API Reference](./http-json-api.md), [Operations & MCP Reference](./operations-mcp.md), and [CLI Commands Reference](./cli-commands.md).
