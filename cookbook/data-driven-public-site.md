@@ -46,7 +46,7 @@ The examples below assume two bundles under the `content` entity type:
 - **`content/author`**: `name` (`string`, required), `slug` (`slug`, required, `unique: true`, `indexed: true`, `maxLength: 120`), `bio` (`text`, `format: "markdown"`)
 - **`content/article`**: `title` (`string`, required), `slug` (`slug`, required, `unique: true`, `indexed: true`, `maxLength: 120`), `summary` (`string`), `body` (`text`, `format: "markdown"`, required), `category` (`string`, `indexed: true`), `published_at` (`datetime`, `indexed: true`), `author` (`entity_reference` targeting `content/author`, `indexed: true`)
 
-You can apply the entire schema atomically via `schema.apply` (see [Content Modeling & Field Types Reference](../reference/content-modeling-field-types.md) for all 12 built-in field types and options):
+You can apply the entire schema atomically via `schema.apply` (see [Content Modeling & Field Types Reference](../reference/content-modeling-field-types.md) for all built-in field types and options):
 
 ```json
 {

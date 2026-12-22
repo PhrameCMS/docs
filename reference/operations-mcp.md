@@ -35,11 +35,11 @@ All PhrameCMS-owned JSON wire payloads use canonical **`snake_case`** (`^[a-z][a
 
 ## Built-In `OperationBus` Operations
 
-PhrameCMS ships **52 built-in operations** across 5 official modules (`phramecms/config`, `phramecms/entity`, `phramecms/user`, `phramecms/proposal`, `phramecms/logging`).
+PhrameCMS ships built-in operations across the official modules listed below.
 
 > **Dynamic / Scoped Permissions**: Operations whose static `required_permissions` (`OperationMetadata::$requiredPermissions`) is empty (`[]`) enforce fine-grained target permissions inside `execute()` (for example, `config.<name>.read` or `entity.<type>.<bundle>.update`) and declare `OperationMetadata::$discoveryPermissionPatterns` so `McpServer` (`tools/list`) still hides them from actors without matching scopes.
 
-### Configuration Operations (`phramecms/config` — 9 operations)
+### Configuration Operations (`phramecms/config`)
 
 | Operation Name | MCP Tool Name | Required Permission(s) | Mutates State | Supports Dry Run | Description |
 | :--- | :--- | :--- | :-: | :-: | :--- |
@@ -53,7 +53,7 @@ PhrameCMS ships **52 built-in operations** across 5 official modules (`phramecms
 | `config.snapshots` | `config_snapshots` | `config.read` | No | No | List immutable configuration snapshots ordered newest-first. |
 | `config.rollback` | `config_rollback` | `config.import` | Yes | Yes | Roll back active configuration to an immutable snapshot after recording a pre-rollback snapshot. |
 
-### Entity & Schema Operations (`phramecms/entity` — 20 operations)
+### Entity & Schema Operations (`phramecms/entity`)
 
 | Operation Name | MCP Tool Name | Required Permission(s) | Mutates State | Supports Dry Run | Description |
 | :--- | :--- | :--- | :-: | :-: | :--- |
@@ -78,9 +78,9 @@ PhrameCMS ships **52 built-in operations** across 5 official modules (`phramecms
 | `entity.revisions` | `entity_revisions` | `entity.<type>.<bundle>.read` (dynamic) | No | No | Return immutable revision history for an entity ordered newest-first. |
 | `entity.references` | `entity_references` | `entity.<type>.<bundle>.read` (dynamic) | No | No | List entities that reference a target entity via `entity_reference` fields. |
 
-See [Content Modeling & Field Types Reference](./content-modeling-field-types.md) for all 12 built-in field types, storage settings, instance constraints (`unique`, `enum`, bounds, `api_visible`, `weight`), bundle `label_template` syntax, `entity.list` filter/sort operators, and a complete `schema.apply` example.
+See [Content Modeling & Field Types Reference](./content-modeling-field-types.md) for all built-in field types, storage settings, instance constraints (`unique`, `enum`, bounds, `api_visible`, `weight`), bundle `label_template` syntax, `entity.list` filter/sort operators, and a complete `schema.apply` example.
 
-### User, RBAC, Agent Token & Audit Operations (`phramecms/user` — 15 operations)
+### User, RBAC, Agent Token & Audit Operations (`phramecms/user`)
 
 | Operation Name | MCP Tool Name | Required Permission(s) | Mutates State | Supports Dry Run | Description |
 | :--- | :--- | :--- | :-: | :-: | :--- |
@@ -102,7 +102,7 @@ See [Content Modeling & Field Types Reference](./content-modeling-field-types.md
 
 > **Idempotency Replay Exclusions**: `user.create`, `user.set_password`, and `agent_token.create` intentionally declare `OperationMetadata::$supportsIdempotencyReplay = false` (`supports_idempotency_replay: false` in `op:describe`) so plaintext passwords and one-time bearer tokens are never persisted in `phrame_idempotency_records`. They omit `idempotency_key` in MCP `tools/list`.
 
-### Change Proposal Operations (`phramecms/proposal` — 6 operations)
+### Change Proposal Operations (`phramecms/proposal`)
 
 | Operation Name | MCP Tool Name | Required Permission(s) | Mutates State | Supports Dry Run | Description |
 | :--- | :--- | :--- | :-: | :-: | :--- |
@@ -113,7 +113,7 @@ See [Content Modeling & Field Types Reference](./content-modeling-field-types.md
 | `proposal.reject` | `proposal_reject` | `proposal.review` | Yes | No | Reject a pending change proposal and persist optional reviewer feedback. |
 | `proposal.cancel` | `proposal_cancel` | `proposal.create` | Yes | No | Cancel a pending change proposal by its original proposer or an authorized reviewer. |
 
-### Operational Logging Operations (`phramecms/logging` — 2 operations)
+### Operational Logging Operations (`phramecms/logging`)
 
 | Operation Name | MCP Tool Name | Required Permission(s) | Mutates State | Supports Dry Run | Description |
 | :--- | :--- | :--- | :-: | :-: | :--- |
@@ -233,7 +233,7 @@ Protocol and resource errors return standard JSON-RPC error objects:
 
 ## Built-In `phrame://` MCP Resources
 
-`phramecms/mcp` and `phramecms/logging` register five built-in `McpResourceProviderInterface` services exposing **8 read-only URI / URI-template endpoints** (all returning `mimeType: "application/json"`):
+`phramecms/mcp` and `phramecms/logging` register built-in `McpResourceProviderInterface` services exposing read-only URI and URI-template endpoints (all returning `mimeType: "application/json"`):
 
 | Resource URI / Template | Provider Class | Backing Operation | Listed in `resources/list`? | Description |
 | :--- | :--- | :--- | :-: | :--- |

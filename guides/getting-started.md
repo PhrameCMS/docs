@@ -35,7 +35,7 @@ composer create-project phramecms/skeleton my-phrame-site
 cd my-phrame-site
 ```
 
-The starter project gives you thin, production-safe entrypoints backed by `phramecms/cms` (`phramecms/core` + all 13 official modules):
+The starter project gives you thin, production-safe entrypoints backed by `phramecms/cms` (`phramecms/core` + all official modules):
 
 - `public/index.php` — PSR-7/PSR-15 HTTP entrypoint (Admin UI at `/admin`, Headless JSON:API at `/api/v1/*`, Streamable HTTP MCP at `/mcp`)
 - `bin/phrame` — Structured CLI binary supporting `--json`
@@ -156,7 +156,7 @@ Before querying `/api/v1/content/content/article`, create the `content` entity t
 }'
 ```
 
-> **Note:** `op:run` defaults to empty scopes (deny-by-default), so `--scopes=schema.modify` is required. Add `--dry-run` to preview the diff before applying; re-running the command is idempotent and reports `"changed": false` once the schema is already in place. For all 12 built-in field types, settings, validation constraints, `label_template` syntax, and `entity.list` filter/sort operators, see [Content Modeling & Field Types Reference](../reference/content-modeling-field-types.md).
+> **Note:** `op:run` defaults to empty scopes (deny-by-default), so `--scopes=schema.modify` is required. Add `--dry-run` to preview the diff before applying; re-running the command is idempotent and reports `"changed": false` once the schema is already in place. For all built-in field types, settings, validation constraints, `label_template` syntax, and `entity.list` filter/sort operators, see [Content Modeling & Field Types Reference](../reference/content-modeling-field-types.md).
 
 ### Public OpenAPI 3.1 Specification
 
@@ -318,7 +318,7 @@ If the token is missing, invalid, expired, or revoked, `App\Mcp\StdioRunner` wri
 ## Next Steps
 
 - **Build Your Public Website**: `phramecms/skeleton` ships headless by default — serving a starter welcome page on `GET /` via `App\Routing\WelcomeRouteProvider` (tagged at priority `-1000`) until a custom module registers a `SiteThemeInterface` and `RouteProviderInterface`. Any custom `GET /` route registered at default priority (`0`) cleanly overrides `WelcomeRouteProvider` with zero collision. Follow [Standalone Composer-Packaged Public Site Theme](../cookbook/standalone-public-site-theme.md) and [Building a Data-Driven Public Site](../cookbook/data-driven-public-site.md) to build either a project-local (`modules/<Site>/`) or reusable Composer-packaged public website.
-- Learn how the micro-kernel, 13 official modules, and `OperationBus` fit together in [Architecture Overview](architecture.md).
+- Learn how the micro-kernel, official modules, and `OperationBus` fit together in [Architecture Overview](architecture.md).
 - Track site configuration and schemas in Git with [Configuration Sync](configuration-sync.md).
 - Configure structured logging and inspect diagnostics in [Operational Logging & Diagnostics](operational-logging.md).
 - Configure roles, scoped tokens, and auditing in [Users, RBAC, and AI Agent Tokens](users-rbac-tokens.md).
