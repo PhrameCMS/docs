@@ -73,7 +73,7 @@ Mutating content endpoints accept **either** standard JSON:API envelopes or flat
 
 ### Configuration Endpoints (`/api/v1/config/*`)
 
-All configuration endpoints require Bearer authentication (`config.read` for reads; `config.write` for writes/deletes):
+All configuration endpoints require Bearer authentication (`config.read` for reads; `config.write` for writes/deletes; single-object endpoints `GET`/`PUT`/`DELETE /api/v1/config/{name}` also accept per-key permissions `config.<name>.read` and `config.<name>.write`):
 
 | Method & Path | Backing Operation | Query / Header Options | Response Shape |
 | :--- | :--- | :--- | :--- |
@@ -115,9 +115,10 @@ Filters are passed through to `entity.list` (`EntityFilterNormalizer`). Three fo
 | :--- | :--- | :--- |
 | **Exact match** | `?filter[state]=published&filter[slug]=hello-phrame` | Exact equality (`eq`). |
 | **List membership (`IN`)** | `?filter[category][]=guides&filter[category][]=releases` | Matches any value in the list (`in`). |
-| **Operator map** | `?filter[title][contains]=twig&filter[reading_time][gte]=3&filter[reading_time][lte]=15` | One or more operators combined with `AND`. |
+| **Operator map** | `?filter[title][contains]=twig&filter[published_at][gte]=2026-01-01T00:00:00Z&filter[published_at][lte]=2026-12-31T23:59:59Z` | One or more operators combined with `AND`. |
 
 - **Supported operators**: `eq` (`=`), `neq` (`!=`), `lt` (`<`), `lte` (`<=`), `gt` (`>`), `gte` (`>=`), `in`, and `contains` (case-insensitive UTF-8 substring match). See [Content Modeling & Field Types Reference](./content-modeling-field-types.md#filter-value-forms--operators-entityfilternormalizer) for full operator semantics.
+- **HTTP query-string typing**: PSR-7 query parameters arrive as `string` values and are forwarded to `entity.list` without scalar coercion (`QueryParser::parseFilters()`). String-backed fields (`string`, `slug`, `url`, `email`, `color`, `datetime`, `entity_reference`, and string base columns) filter directly over HTTP; strict-typed `integer`, `float`, and `boolean` filters require JSON-typed payloads via `OperationBus`, MCP, or CLI.
 - **Filterable targets**: Any visible attached field or base entity column (`id`, `entity_type`, `bundle`, `revision_id`, `state`, `created_at`, `updated_at`, `created_by`, `updated_by`). Fields configured with `settings.indexed: true` execute via SQL pushdown (`SqlEntityQueryPlanner`).
 - **Clause limit**: Maximum **`20`** filter clauses per request by default (`QueryParser::DEFAULT_MAX_FILTER_CLAUSES`; each operator entry in an operator map counts as one clause).
 
@@ -195,7 +196,7 @@ curl -X POST https://cms.example.test/api/v1/content/content/article \
   -d '{"data":{"type":"content--article","attributes":{"title":"Hello","slug":"hello"}}}'
 ```
 
-- **Replay semantics**: On live (`dry_run: false`) mutations, `OperationBus` caches the result keyed by `(operation, idempotency_key)` with a canonical input hash. Retrying with the **same key and identical input** replays the original result without re-executing the mutation.
+- **Replay semantics**: On live (`dry_run: false`) mutations, `OperationBus` caches the result keyed by `(actor_id, operation, idempotency_key)` with a canonical input hash (isolated per authenticated actor). Retrying with the **same actor, key, and identical input** replays the original result without re-executing the mutation.
 - **Conflict rejection**: Reusing an `Idempotency-Key` with a **different** input payload throws `IdempotencyConflictException` (a subclass of `ValidationException`), returning HTTP **`422 Unprocessable Content`** (`application/problem+json`).
 - **Dry-run interaction**: Requests with `?dry_run=1` bypass the idempotency store (never read or write cached entries).
 - **Non-empty values**: Blank or whitespace-only `Idempotency-Key` header values are ignored by `ApiResponder::createExecutionContext()`.
